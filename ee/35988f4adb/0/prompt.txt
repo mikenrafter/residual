@@ -1,0 +1,31 @@
+With this latest round of changes (last 3 days), what is still to do before this branch can be merged, the minor version number increased and the tool used on other projects of mine?
+
+---
+
+<task-notification>
+<task-id>b2rcatcl3</task-id>
+<tool-use-id>REDACTED</tool-use-id>
+<output-file>/tmp/claude-1000/-home-v0id-Documents-repos-residual/41118aea-c11a-4c20-966d-cc00ba394b23/tasks/b2rcatcl3.output</output-file>
+<status>completed</status>
+<summary>Background command "nix develop --command cargo build --quiet 2&gt;&amp;1 | tail -100" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>bvg2y02kt</task-id>
+<tool-use-id>toolu_01Cj964W5rQis9ebFsueDxV9</tool-use-id>
+<output-file>/tmp/claude-1000/-home-v0id-Documents-repos-residual/41118aea-c11a-4c20-966d-cc00ba394b23/tasks/bvg2y02kt.output</output-file>
+<status>completed</status>
+<summary>Background command "nix develop --command cargo test --quiet 2&gt;&amp;1 | tail -150" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+Go ahead and do all of that. Make sure the README reflects the new usage patterns, the guru and the guru hooks actually have substantial content, the new skill installation method works. Make sure the new usage patterns are reflected in the skills. Ensure commonly missed things like the ergodic boundary, "bugs are not stressors" and persona usage are upheld by the guru implementation.
+
+Locally, in just this project - agents should be instructed to use agentgrep, rtk, and always use the `nix develop residual` version instead of the PATH version. Ensure this project has Codex, Claude and Cursor entireio hooks. Ensure the devshell makes all of this tooling available.
+
+Add a new stressor: bugs as stressors... Stressors are not bugs and features are not purposes. They can overlap, but very importantly they are not the same. Add another stressor: agent token spend on cache write instead of read. Socratic sessions frequently can take over 5m to answer. A future direction would be to look into ways to have these conversations quicker and to have them spend less tokens. attractor: model spend becomes too expensive to have walks at a helpful cadence.
+
+Let's socratically nail down these new ledger items. Let's do the work and answer the questions in parallel. Tell me what you'd add these as, then keep working within the same turn. Just keep going until you hit a blocker or until I give an answer. Once I answer, add them and finish this batch of work.

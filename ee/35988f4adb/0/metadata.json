@@ -1,0 +1,80 @@
+{
+  "cli_version": "0.10.6",
+  "checkpoint_id": "ee35988f4adb",
+  "session_id": "41118aea-c11a-4c20-966d-cc00ba394b23",
+  "strategy": "manual-commit",
+  "created_at": "2026-09-13T04:09:17.117567336Z",
+  "branch": "tdd-implement/defense-ledger-proposed-components",
+  "checkpoints_count": 2,
+  "save_step_count": 1,
+  "files_touched": [
+    ".gitignore",
+    "Cargo.lock",
+    "Cargo.toml",
+    "README.md",
+    "flake.nix",
+    "src/skills/definitions/purpose_walk/SKILL.md",
+    "src/skills/definitions/stressor_walk/SKILL.md",
+    "src/skills/guru/mod.rs",
+    "src/skills/guru/snippets/attractors.md",
+    "src/skills/guru/snippets/ergodic-boundary.md",
+    "src/skills/guru/snippets/personas.md",
+    "src/skills/guru/snippets/purposes.md",
+    "src/skills/guru/snippets/stressors.md",
+    "src/skills/guru/snippets/walk-reminder.md",
+    "src/skills/guru/snippets/whole-system-residue.md",
+    "web/src/matrix-interactions.test.ts"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-sonnet-5",
+  "turn_id": "c4e82901da24",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 238,
+    "cache_creation_tokens": 161921,
+    "cache_read_tokens": 13080489,
+    "output_tokens": 53170,
+    "api_call_count": 119
+  },
+  "session_metrics": {
+    "turn_count": 2
+  },
+  "initial_attribution": {
+    "calculated_at": "2026-09-13T04:09:17.009471472Z",
+    "agent_lines": 117,
+    "agent_removed": 27,
+    "human_added": 129,
+    "human_modified": 8,
+    "human_removed": 0,
+    "total_committed": 254,
+    "total_lines_changed": 289,
+    "agent_percentage": 49.82698961937716,
+    "metric_version": 2
+  },
+  "prompt_attributions": [
+    {
+      "checkpoint_number": 1,
+      "user_lines_added": 0,
+      "user_lines_removed": 0,
+      "agent_lines_added": 0,
+      "agent_lines_removed": 0
+    },
+    {
+      "checkpoint_number": 2,
+      "user_lines_added": 137,
+      "user_lines_removed": 8,
+      "agent_lines_added": 125,
+      "agent_lines_removed": 27,
+      "user_added_per_file": {
+        ".claude/CLAUDE.md": 9,
+        ".claude/commands/residual-defense-walk.md": 13,
+        ".claude/commands/residual-framework.md": 13,
+        ".claude/settings.json": 14,
+        ".codex/hooks.json": 88
+      },
+      "user_removed_per_file": {
+        ".claude/settings.json": 8
+      }
+    }
+  ]
+}

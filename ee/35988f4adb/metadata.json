@@ -1,0 +1,41 @@
+{
+  "cli_version": "0.10.6",
+  "checkpoint_id": "ee35988f4adb",
+  "strategy": "manual-commit",
+  "branch": "tdd-implement/defense-ledger-proposed-components",
+  "checkpoints_count": 2,
+  "files_touched": [
+    ".gitignore",
+    "Cargo.lock",
+    "Cargo.toml",
+    "README.md",
+    "flake.nix",
+    "src/skills/definitions/purpose_walk/SKILL.md",
+    "src/skills/definitions/stressor_walk/SKILL.md",
+    "src/skills/guru/mod.rs",
+    "src/skills/guru/snippets/attractors.md",
+    "src/skills/guru/snippets/ergodic-boundary.md",
+    "src/skills/guru/snippets/personas.md",
+    "src/skills/guru/snippets/purposes.md",
+    "src/skills/guru/snippets/stressors.md",
+    "src/skills/guru/snippets/walk-reminder.md",
+    "src/skills/guru/snippets/whole-system-residue.md",
+    "web/src/matrix-interactions.test.ts"
+  ],
+  "sessions": [
+    {
+      "metadata": "/ee/35988f4adb/0/metadata.json",
+      "transcript": "/ee/35988f4adb/0/full.jsonl",
+      "compact_transcript": "/ee/35988f4adb/0/transcript.jsonl",
+      "content_hash": "/ee/35988f4adb/0/content_hash.txt",
+      "prompt": "/ee/35988f4adb/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 238,
+    "cache_creation_tokens": 161921,
+    "cache_read_tokens": 13080489,
+    "output_tokens": 53170,
+    "api_call_count": 119
+  }
+}
