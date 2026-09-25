@@ -1,0 +1,30 @@
+<task-notification>
+<task-id>add7b8709b4581b6e</task-id>
+<tool-use-id>toolu_01FHbRhM9kbtUf6HArQZgFF6</tool-use-id>
+<output-file>/tmp/claude-1000/-home-v0id-Documents-repos-residual-cli/518f20f9-0b93-46fb-b052-57a905ecd2f3/tasks/add7b8709b4581b6e.output</output-file>
+<status>completed</status>
+<summary>Agent "Fix selection connectivity opacity bug" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>## Summary
+
+**Bug fixed:** `web/src/nkp-landscape.ts` was feeding the full transitive closure (`connectedKeys`) into the dim/full-opacity selection highlight, instead of the one-hop "directly connected" set. That's why selecting almost anything lit up nearly the whole graph.
+
+**Files touched:**
+
+1. **`web/src/landscape-selection.ts`** — refactored the adjacency-building logic out of `connectedKeys` into a private `buildAdjacency(state)` helper (no change to `connectedKeys`'s own behavior/return values — still full BFS transitive closure). Added a new exported `directlyConnectedKeys(state, selected)` that adds `selected` plus only their immediate neighbors from the same adjacency map, without recursive expansion.
+
+2. **`web/src/landscape-selection.test.ts`** — added a `describe("directlyConnectedKeys", ...)` block (4 tests) reusing the existing fixtures, verifying: `component:auth` → `{force:S-01, force:S-02}` only; `force:S-01` → `{attractor:A-01, component:auth, component:cache}` only (not `force:S-02`); `attractor:A-02` → `{force:P-01}` only; empty selection → empty set. Confirmed genuinely red first (stashed the implementation, saw all 4 new tests fail with `undefined`/`Set{}` mismatches), then green after restoring the implementation.
+
+3. **`web/src/nkp-landscape.ts`** — swapped the import of `connectedKeys` for `directlyConnectedKeys` and updated both call sites (`applySelection`'s `const connected = ...` and the analogous line inside the main sync function) to use it. `connectedKeys` had no other remaining use in the file, so it was fully removed from the import.
+
+4. **`src/view/shell.html`** — appended a sentence to the existing help paragraph (kept both original "directly connected" and "connected"/transitive-closure sentences intact) clarifying that the opacity highlight follows directly-connected entities only, one hop, not the full transitive closure. Verified both existing regexes in the `"defines connected and directly connected..."` test still match.
+
+**Existing tests requiring updates:** none. I checked `web/src/nkp-landscape.test.ts`'s `cross-view selection (Phase 2)` block and the rest of the file — none of its tests assert on dimming-set contents for a multi-hop selection; they're all about selection mechanics (toggle, active card, persistence across views/filters, clearing). No assertion needed changing.
+
+**Test counts:**
+- Baseline (before any change): 452→ actually measured 448 pass / 10 fail across 458 tests (task description said 447/11, my own measurement showed 448/10, both consistent in that all failures are confined to `nkp-hypergraph.test.ts`/`landscape-geometry.test.ts`/the unrelated "generated browser bundle" test).
+- After my changes: **452 pass / 10 fail** across 462 tests (4 new tests added, all passing; fail count unchanged, same 10 pre-existing unrelated failures — all in `core zone geometry`/`createRegionsView`/`generated browser bundle`, none in files I touched).
+
+Confirmed via `git status`/`git diff` that I never opened `Edit`/`Write` on `web/src/nkp-hypergraph.ts`, `web/src/landscape-geometry.ts`, or their `.test.ts` files — the diffs present in those files are from the unrelated in-flight phase noted in the task brief, not from this session. Did not run `scripts/gen-view-bundle.sh`.</result>
+<usage><subagent_tokens>58556</subagent_tokens><tool_uses>27</tool_uses><duration_ms>161901</duration_ms></usage>
+</task-notification>

@@ -1,0 +1,38 @@
+{
+  "cli_version": "0.11.2",
+  "checkpoint_id": "b19b09595222",
+  "strategy": "manual-commit",
+  "branch": "view-landscape",
+  "checkpoints_count": 2,
+  "files_touched": [
+    "src/view/shell.html",
+    "web/src/landscape-geometry.ts",
+    "web/src/landscape-selection.test.ts",
+    "web/src/landscape-selection.ts",
+    "web/src/nkp-hypergraph.ts",
+    "web/src/nkp-landscape.ts"
+  ],
+  "sessions": [
+    {
+      "metadata": "/b1/9b09595222/0/metadata.json",
+      "transcript": "/b1/9b09595222/0/full.jsonl",
+      "compact_transcript": "/b1/9b09595222/0/transcript.jsonl",
+      "content_hash": "/b1/9b09595222/0/content_hash.txt",
+      "prompt": "/b1/9b09595222/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 48,
+    "cache_creation_tokens": 40530,
+    "cache_read_tokens": 6212461,
+    "output_tokens": 22081,
+    "api_call_count": 24,
+    "subagent_tokens": {
+      "input_tokens": 158,
+      "cache_creation_tokens": 203878,
+      "cache_read_tokens": 5177127,
+      "output_tokens": 46107,
+      "api_call_count": 79
+    }
+  }
+}

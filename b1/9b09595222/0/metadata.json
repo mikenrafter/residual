@@ -1,0 +1,122 @@
+{
+  "cli_version": "0.11.2",
+  "checkpoint_id": "b19b09595222",
+  "session_id": "518f20f9-0b93-46fb-b052-57a905ecd2f3",
+  "strategy": "manual-commit",
+  "created_at": "2026-09-25T16:08:56.537387535Z",
+  "branch": "view-landscape",
+  "checkpoints_count": 2,
+  "save_step_count": 2,
+  "files_touched": [
+    "src/view/shell.html",
+    "web/src/landscape-geometry.ts",
+    "web/src/landscape-selection.test.ts",
+    "web/src/landscape-selection.ts",
+    "web/src/nkp-hypergraph.ts",
+    "web/src/nkp-landscape.ts"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-sonnet-5",
+  "turn_id": "4189acda55bb",
+  "checkpoint_transcript_start": 2070,
+  "transcript_lines_at_start": 2070,
+  "compact_transcript_start": 261,
+  "token_usage": {
+    "input_tokens": 48,
+    "cache_creation_tokens": 40530,
+    "cache_read_tokens": 6212461,
+    "output_tokens": 22081,
+    "api_call_count": 24,
+    "subagent_tokens": {
+      "input_tokens": 158,
+      "cache_creation_tokens": 203878,
+      "cache_read_tokens": 5177127,
+      "output_tokens": 46107,
+      "api_call_count": 79
+    }
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "prompt-skill-claude-code-manual-keepalive-2026-09-25T11:49:03.197304999Z",
+      "event_type": "prompt_invocation",
+      "skill": {
+        "name": "manual-keepalive"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "prompt_slash_command",
+        "confidence": "explicit"
+      },
+      "turn_id": "52ce8c41e58a",
+      "timestamp": "2026-09-25T11:49:03.197304999Z",
+      "native": {
+        "command": "/manual-keepalive"
+      },
+      "collapse": {
+        "target": "user_message",
+        "label": "/manual-keepalive",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 15
+  },
+  "initial_attribution": {
+    "calculated_at": "2026-09-25T16:08:56.065496129Z",
+    "agent_lines": 0,
+    "agent_removed": 0,
+    "human_added": 80,
+    "human_modified": 17,
+    "human_removed": 0,
+    "total_committed": 83,
+    "total_lines_changed": 97,
+    "agent_percentage": 0,
+    "metric_version": 2
+  },
+  "prompt_attributions": [
+    {
+      "checkpoint_number": 1,
+      "user_lines_added": 0,
+      "user_lines_removed": 0,
+      "agent_lines_added": 0,
+      "agent_lines_removed": 0
+    },
+    {
+      "checkpoint_number": 2,
+      "user_lines_added": 92,
+      "user_lines_removed": 11,
+      "agent_lines_added": 6,
+      "agent_lines_removed": 3,
+      "user_added_per_file": {
+        ".claude/scheduled_tasks.lock": 1,
+        "src/view/shell.html": 1,
+        "web/src/landscape-selection.test.ts": 34,
+        "web/src/landscape-selection.ts": 28,
+        "web/src/nkp-hypergraph.ts": 25,
+        "web/src/nkp-landscape.ts": 3
+      },
+      "user_removed_per_file": {
+        "src/view/shell.html": 1,
+        "web/src/landscape-selection.ts": 2,
+        "web/src/nkp-hypergraph.ts": 5,
+        "web/src/nkp-landscape.ts": 3
+      }
+    },
+    {
+      "checkpoint_number": 3,
+      "user_lines_added": 4,
+      "user_lines_removed": 3,
+      "agent_lines_added": 97,
+      "agent_lines_removed": 14,
+      "user_added_per_file": {
+        ".claude/scheduled_tasks.lock": 1,
+        "web/src/nkp-hypergraph.ts": 3
+      },
+      "user_removed_per_file": {
+        "web/src/nkp-hypergraph.ts": 3
+      }
+    }
+  ]
+}
