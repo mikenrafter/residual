@@ -1,0 +1,7 @@
+.
+
+---
+
+The inner area should be a clear circle with a dividing line, and when dragging an entity (inside or outside of) in a way that comes in contact with the boundary of this area -- the entity should not visually go through. It should be stopped early.
+
+Now, components also need to be bound by this min-distance tessellation rule. That should also give you a clue as to how large of an area is the bare minimum (larger than things are currently) and how much space is comfortable. The amount of space should be roughly 2x the min necessary with the tessellation intercalated between the individual components in a radial space.
