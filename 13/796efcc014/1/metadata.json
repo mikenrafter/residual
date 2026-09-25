@@ -1,0 +1,123 @@
+{
+  "cli_version": "0.11.2",
+  "checkpoint_id": "13796efcc014",
+  "session_id": "b564082c-cdb2-4fa5-b3ed-bdae140e39b0",
+  "strategy": "manual-commit",
+  "created_at": "2026-09-25T04:29:23.616474415Z",
+  "branch": "view-landscape",
+  "checkpoints_count": 6,
+  "save_step_count": 6,
+  "files_touched": [
+    "src/view/shell.html",
+    "web/generated/app.js",
+    "web/src/nkp-graph.test.ts",
+    "web/src/nkp-graph.ts"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-sonnet-5",
+  "turn_id": "7b1f32170b9f",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 224,
+    "cache_creation_tokens": 174798,
+    "cache_read_tokens": 13675551,
+    "output_tokens": 92644,
+    "api_call_count": 113
+  },
+  "session_metrics": {
+    "turn_count": 6
+  },
+  "initial_attribution": {
+    "calculated_at": "2026-09-25T04:29:23.532560887Z",
+    "agent_lines": 1595,
+    "agent_removed": 477,
+    "human_added": 2734,
+    "human_modified": 17,
+    "human_removed": 0,
+    "total_committed": 4346,
+    "total_lines_changed": 4826,
+    "agent_percentage": 42.93410692084542,
+    "metric_version": 2
+  },
+  "prompt_attributions": [
+    {
+      "checkpoint_number": 1,
+      "user_lines_added": 150,
+      "user_lines_removed": 17,
+      "agent_lines_added": 0,
+      "agent_lines_removed": 0,
+      "user_added_per_file": {
+        ".claude/scheduled_tasks.lock": 1,
+        "src/view/shell.html": 5,
+        "web/generated/app.js": 47,
+        "web/src/nkp-graph.test.ts": 22,
+        "web/src/nkp-graph.ts": 75
+      },
+      "user_removed_per_file": {
+        "web/generated/app.js": 8,
+        "web/src/nkp-graph.test.ts": 1,
+        "web/src/nkp-graph.ts": 8
+      }
+    },
+    {
+      "checkpoint_number": 2,
+      "user_lines_added": 1,
+      "user_lines_removed": 0,
+      "agent_lines_added": 433,
+      "agent_lines_removed": 23,
+      "user_added_per_file": {
+        ".claude/scheduled_tasks.lock": 1
+      }
+    },
+    {
+      "checkpoint_number": 3,
+      "user_lines_added": 1,
+      "user_lines_removed": 0,
+      "agent_lines_added": 433,
+      "agent_lines_removed": 23,
+      "user_added_per_file": {
+        ".claude/scheduled_tasks.lock": 1
+      }
+    },
+    {
+      "checkpoint_number": 4,
+      "user_lines_added": 1,
+      "user_lines_removed": 0,
+      "agent_lines_added": 540,
+      "agent_lines_removed": 42,
+      "user_added_per_file": {
+        ".claude/scheduled_tasks.lock": 1
+      }
+    },
+    {
+      "checkpoint_number": 5,
+      "user_lines_added": 1,
+      "user_lines_removed": 0,
+      "agent_lines_added": 618,
+      "agent_lines_removed": 42,
+      "user_added_per_file": {
+        ".claude/scheduled_tasks.lock": 1
+      }
+    },
+    {
+      "checkpoint_number": 6,
+      "user_lines_added": 1,
+      "user_lines_removed": 0,
+      "agent_lines_added": 669,
+      "agent_lines_removed": 45,
+      "user_added_per_file": {
+        ".claude/scheduled_tasks.lock": 1
+      }
+    },
+    {
+      "checkpoint_number": 7,
+      "user_lines_added": 1,
+      "user_lines_removed": 0,
+      "agent_lines_added": 669,
+      "agent_lines_removed": 45,
+      "user_added_per_file": {
+        ".claude/scheduled_tasks.lock": 1
+      }
+    }
+  ]
+}

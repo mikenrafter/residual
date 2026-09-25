@@ -1,0 +1,27 @@
+For the NKP graph, only display the strongest n links for each residue coupling. That is, those with the most residues coupling the same 2 components. If there are ties, it's a friendly tie - all that tied share that space. For attractors, only the attractors relevant to those top n should be displayed. Have a slider for "show <strongest/weakest> n couplings". Where there's also a checkbox to switch it from strongest <-> weakest. This all should apply *atop, not instead of* the other filtering/display logic currently present.
+
+---
+
+Is there a more angular / separated way to render these things? There's still a lot going on visually.
+
+---
+
+Let's try the radial per-attractor clustering. Ensure that the viewport of the graph is large enough to actually show everything. It should scroll internally in order to capture it all if need be.
+
+---
+
+Looks alright to start. Let's not display components that aren't involved in the linking. Let's shrink the radius of the circle to about 3/8ths. We can also decouple these into 2 semicircles with some extra spacing, basically an extruded pill shape w/o added nodes for its lengthened face. This would help to keep things more separate with the smaller circle
+
+---
+
+The attractors need to be held in place statically, and the full graph should be shifted so you don't have to scroll to start seeing things.
+
+---
+
+<task-notification>
+<task-id>bj9xte12b</task-id>
+<tool-use-id>toolu_01XiEEproqK91V7ZLXsXhcTJ</tool-use-id>
+<output-file>/tmp/claude-1000/-home-v0id-Documents-repos-residual-cli/b564082c-cdb2-4fa5-b3ed-bdae140e39b0/tasks/bj9xte12b.output</output-file>
+<status>completed</status>
+<summary>Background command "nix develop --command cargo test --quiet view:: 2&gt;&amp;1 | tail -20" completed (exit code 0)</summary>
+</task-notification>

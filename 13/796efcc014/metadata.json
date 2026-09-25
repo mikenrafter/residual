@@ -3,7 +3,7 @@
   "checkpoint_id": "13796efcc014",
   "strategy": "manual-commit",
   "branch": "view-landscape",
-  "checkpoints_count": 16,
+  "checkpoints_count": 22,
   "files_touched": [
     "src/view/shell.html",
     "web/generated/app.js",
@@ -27,14 +27,21 @@
       "compact_transcript": "/13/796efcc014/0/transcript.jsonl",
       "content_hash": "/13/796efcc014/0/content_hash.txt",
       "prompt": "/13/796efcc014/0/prompt.txt"
+    },
+    {
+      "metadata": "/13/796efcc014/1/metadata.json",
+      "transcript": "/13/796efcc014/1/full.jsonl",
+      "compact_transcript": "/13/796efcc014/1/transcript.jsonl",
+      "content_hash": "/13/796efcc014/1/content_hash.txt",
+      "prompt": "/13/796efcc014/1/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 228,
-    "cache_creation_tokens": 220457,
-    "cache_read_tokens": 16206453,
-    "output_tokens": 80126,
-    "api_call_count": 100,
+    "input_tokens": 452,
+    "cache_creation_tokens": 395255,
+    "cache_read_tokens": 29882004,
+    "output_tokens": 172770,
+    "api_call_count": 213,
     "subagent_tokens": {
       "input_tokens": 284,
       "cache_creation_tokens": 361029,
