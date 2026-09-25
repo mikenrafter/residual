@@ -1,0 +1,62 @@
+resume after requested compaction
+
+---
+
+<task-notification>
+<task-id>ae51a5f06f5a66ee1</task-id>
+<tool-use-id>toolu_017YniQRkkVBMTvfD4o9kiV7</tool-use-id>
+<output-file>/tmp/claude-1000/-home-v0id-Documents-repos-residual-cli/518f20f9-0b93-46fb-b052-57a905ecd2f3/tasks/ae51a5f06f5a66ee1.output</output-file>
+<status>completed</status>
+<summary>Agent "Phase A: core-zone geometry helpers" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>Phase A is complete.
+
+**Before:** 420 pass, 27 fail
+**After:** 435 pass, 12 fail (net +15 pass / -15 fail, no regressions — every remaining failure was already failing before, none of the 420 previously-passing tests broke)
+
+**Files touched (only these two, no test files):**
+- `/home/v0id/Documents/repos/residual-cli/web/src/nkp-hypergraph.ts`
+- `/home/v0id/Documents/repos/residual-cli/web/src/landscape-geometry.ts`
+
+**Changes made:**
+
+1. `nkp-hypergraph.ts` line 178: reordered `buildNkpHypergraphModel`'s node list from `[...componentNodes, ...forceNodes]` to `[...forceNodes, ...componentNodes]` (forces-first).
+
+2. `nkp-hypergraph.ts`, added after `centroid()`: `CORE_ZONE_BASE_RADIUS = 60`, `CORE_ZONE_RADIUS_PER_COMPONENT = 8`, `coreZoneRadius(componentCount)` (base + coefficient·sqrt(count)), `clampToCore(point, center, radius)` (identity inside, radial projection outside, handles arbitrary center and the degenerate zero-distance case), `attractorCoreDistance(nodes, attractorId, center)` (min distance over force-type nodes only, `Infinity` if none), and `export interface GroupCircle` + `attractorGroupCircles(nodes, padding)` (centroid + max-distance-from-centroid + padding, per attractorId, force nodes only).
+
+3. `landscape-geometry.ts` `branchGeometry`: added 4th param `tension = 1`. Introduced `rawSplitPoint` (the previous unconditional interpolation) and blended it toward `from` via `splitPoint = from + (rawSplitPoint - from) * tension`, so `tension=1` is byte-for-byte identical to the old behavior and `tension=0` collapses the split point (and thus the trunk) onto `from`.
+
+**Test tail confirming scope (12 remaining failures, all out of Phase A scope):** 10 `createRegionsView` DOM/physics tests (Phase 4/5, explicitly out of scope), the pre-existing `generated browser bundle` freshness check (only fixed by the final `gen-view-bundle.sh` run), and `landscape controls &gt; bundling slider` (also depends on `createRegionsView` wiring).
+
+One bonus flip beyond the assigned ~14: `region collision: two overlapping attractor group circles no longer overlap after ticking` also went green. This wasn't targeted, but it's not a regression — the test calls the new `attractorGroupCircles` directly against `createRegionsView`'s already-existing (pre-Phase-A) simulation output, and the pre-existing physics forces happen to satisfy the assertion once the geometry helper exists. No `createRegionsView` code was touched to make this happen.</result>
+<usage><subagent_tokens>69862</subagent_tokens><tool_uses>21</tool_uses><duration_ms>200806</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>a8cd1c2bc98aff546</task-id>
+<tool-use-id>REDACTED</tool-use-id>
+<output-file>/tmp/claude-1000/-home-v0id-Documents-repos-residual-cli/518f20f9-0b93-46fb-b052-57a905ecd2f3/tasks/a8cd1c2bc98aff546.output</output-file>
+<status>completed</status>
+<summary>Agent "Phase B: core zone physics + tension wiring" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>Phase B complete. Summary:
+
+**Files touched:**
+- `/home/v0id/Documents/repos/residual-cli/web/src/nkp-hypergraph.ts` — the bulk of the work:
+  - `RegionsRenderOptions` gained `tension?: number`.
+  - Added `pushOutsideCore()` helper and rewrote `seedPosition()` to take a `componentCount` argument: force nodes are pushed just outside the core-zone boundary (falling back to the offset direction, then a fixed axis, when landing exactly at centre), component nodes are clamped inside via `clampToCore`.
+  - Added `coreContainmentForce` (registered as `"coreContainment"`): clamps any component node found outside the core zone back to the boundary every tick, and zeroes `vx`/`vy` on the clamped node — needed because d3-force's own position-integration step re-applies any velocity accumulated earlier that same tick from forces that saw the old, far-away position, which would otherwise instantly undo a plain positional clamp.
+  - Added `coreExclusionForce` (registered as `"coreExclusion"`): pins/releases every force node of an attractor group via `fx`/`fy` based on `attractorCoreDistance`, tracked in a private `coreExclusionPinnedIds` set so it never touches pins owned by drag or the manual `lockRegions` toggle. Added a guard — if two or more attractor groups are touching the zone at once (e.g. an artificial collision scenario) it backs off instead of freezing everyone, so it doesn't fight the new region-collision force; this was needed to avoid regressing the already-passing "two overlapping attractor group circles" test.
+  - Added `createRegionCollisionForce()` (registered as `"regionCollision"`), same factory idiom as `createAttractorCohesionForce`/`createForceInteractionForce`: pushes all force members of two overlapping `attractorGroupCircles` apart along the inter-centroid axis.
+  - `ensureBuilt()` now appends a `&lt;circle data-core-boundary&gt;` (dashed, no fill) in its own `g.nkp-hyper-core` layer, behind regions; `update()` sets its `cx`/`cy`/`r` from the live canvas centre and `coreZoneRadius(componentCount)` every call (both the normal path and the "no nodes" early-return path).
+  - `positionEdges()` now threads a closure-captured `currentTension` (set once per `update()` from `options.tension ?? 1`) through to `branchGeometry(..., undefined, currentTension)`.
+- `/home/v0id/Documents/repos/residual-cli/web/src/nkp-landscape.ts` — `sync()`'s `"regions"` branch now reads `[data-bundle-tension-input]` the same way the bundle branch does and passes `tension` into `handle.update(...)`.
+- `/home/v0id/Documents/repos/residual-cli/src/view/shell.html` — changed `data-landscape-for="bundle"` to `data-landscape-for="bundle regions"` on the bundling-tension `&lt;label&gt;` so the slider shows for the regions view too.
+
+**Test counts:** baseline 435 pass / 12 fail → final **443 pass / 4 fail** (1667 `expect()` calls, up from 1655, since previously-throwing tests now run to completion).
+
+All 8 tests actually gated on missing Phase-B features passed (the task prompt's "9" double-counted the "two overlapping attractor group circles" collision test, which was already passing at baseline per the prompt's own note — it stayed passing, unbroken by the new core-exclusion force). The remaining 4 failures are exactly the declared out-of-scope ones: the three `nkp-hyper-selecting`/`is-lit` selection tests (still failing because that feature genuinely doesn't exist yet — `litRegions.length` is `0`, `is-lit` classing untouched) and `generated browser bundle &gt; matches a fresh build of src/main.ts` (stale `generated/app.js` vs a fresh `bun build`, unrelated diff already present before this phase, and I did not run `gen-view-bundle.sh` per instructions). No previously-passing test regressed.</result>
+<usage><subagent_tokens>152080</subagent_tokens><tool_uses>54</tool_uses><duration_ms>576687</duration_ms></usage>
+</task-notification>
