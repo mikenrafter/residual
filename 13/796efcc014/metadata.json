@@ -1,0 +1,46 @@
+{
+  "cli_version": "0.11.2",
+  "checkpoint_id": "13796efcc014",
+  "strategy": "manual-commit",
+  "branch": "view-landscape",
+  "checkpoints_count": 16,
+  "files_touched": [
+    "src/view/shell.html",
+    "web/generated/app.js",
+    "web/src/landscape-dom.ts",
+    "web/src/main.ts",
+    "web/src/nkp-bundle.test.ts",
+    "web/src/nkp-bundle.ts",
+    "web/src/nkp-graph.test.ts",
+    "web/src/nkp-graph.ts",
+    "web/src/nkp-hypergraph.test.ts",
+    "web/src/nkp-hypergraph.ts",
+    "web/src/nkp-landscape.test.ts",
+    "web/src/nkp-landscape.ts",
+    "web/src/nkp-seriation.test.ts",
+    "web/src/nkp-seriation.ts"
+  ],
+  "sessions": [
+    {
+      "metadata": "/13/796efcc014/0/metadata.json",
+      "transcript": "/13/796efcc014/0/full.jsonl",
+      "compact_transcript": "/13/796efcc014/0/transcript.jsonl",
+      "content_hash": "/13/796efcc014/0/content_hash.txt",
+      "prompt": "/13/796efcc014/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 228,
+    "cache_creation_tokens": 220457,
+    "cache_read_tokens": 16206453,
+    "output_tokens": 80126,
+    "api_call_count": 100,
+    "subagent_tokens": {
+      "input_tokens": 284,
+      "cache_creation_tokens": 361029,
+      "cache_read_tokens": 11870702,
+      "output_tokens": 48744,
+      "api_call_count": 142
+    }
+  }
+}
