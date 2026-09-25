@@ -1,0 +1,72 @@
+Attractors should not be allowed to overlap. Enforce boundary collision physics on their drawn hypergraph regions.
+
+The hover focus style and the selected focus style in the region hypergraph need to be identical. The hover focus style is the preferred style. By style, I mean opacity levels across the entities focused vs unfocused.
+
+---
+
+/manual-keepalive
+
+---
+
+<task-notification>
+<task-id>bsas3v877</task-id>
+<tool-use-id>toolu_013AoJRTfYR3PoBthwB1QSFf</tool-use-id>
+<output-file>/tmp/claude-1000/-home-v0id-Documents-repos-residual-cli/518f20f9-0b93-46fb-b052-57a905ecd2f3/tasks/bsas3v877.output</output-file>
+<status>completed</status>
+<summary>Background command "sleep 270 &amp;&amp; echo keepalive" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>ab7a265249377a03f</task-id>
+<tool-use-id>REDACTED</tool-use-id>
+<output-file>/tmp/claude-1000/-home-v0id-Documents-repos-residual-cli/518f20f9-0b93-46fb-b052-57a905ecd2f3/tasks/ab7a265249377a03f.output</output-file>
+<status>completed</status>
+<summary>Agent "Red tests for prior landscape fixes" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>## Summary
+
+I added regression tests for the 5 in-scope items (item 6 was CSS-only and confirmed to need no test). All new tests are in `*.test.ts` files only — no production code was touched.
+
+### Tests added
+
+**`/home/v0id/Documents/repos/residual-cli/web/src/nkp-hypergraph.test.ts`**
+1. Added `REGIONS_FORCE_COLLISION_RADIUS`, `REGIONS_MIN_NODE_DISTANCE` to the static import, and `"REGIONS_FORCE_COLLISION_RADIUS is half of REGIONS_MIN_NODE_DISTANCE"` in the `"regions constants (Phase 4)"` describe. **Passed immediately.**
+2. `"label projection tracks the live pan/zoom transform, not the load-time one"` in `"createRegionsView (persistent view handle, Phase 4/5)"`. **Passed**, but scaled back from the full before/after-zoom comparison — see finding below.
+
+**`/home/v0id/Documents/repos/residual-cli/web/src/nkp-graph.test.ts`**
+3. `"30 distinct ids get 30 distinct colours (hue-only collisions would fail this)"` and `"saturation and lightness vary across ids, not just hue"` in `"attractor palette"`. **Both passed immediately.**
+
+**`/home/v0id/Documents/repos/residual-cli/web/src/nkp-seriation.test.ts`**
+4. `"diagonal fill-opacity fades to 0.3x (not the old 0.4x) once its component is unfocused"` in `"createHeatmapView (persistent view handle, Phase 3)"`. **Passed immediately.** Checked for a stale test on the old opacity constant — found none, nothing to flag for item 6.
+
+**`/home/v0id/Documents/repos/residual-cli/web/src/nkp-bundle.test.ts`**
+5. `"setSelection dims a bundle edge whose components are both outside selection/connection"` in `"createBundleView (persistent view handle, Phase 3)"`, using a local fixture extending the base one with a 4th component (`queue`, coupled only to `db`) so a fully-outside edge exists. **Passed immediately.**
+
+### Finding: happy-dom limitation for item 2
+
+Driving a real ctrl+wheel zoom in this repo's happy-dom version (20.14.5) turned out not to work: `new WheelEvent("wheel", { ctrlKey: true })` silently drops `ctrlKey` (reads back `undefined`), so landscape-dom's zoom filter never passes. Forcing `ctrlKey` via `Object.defineProperty` does pass the filter, but then d3-zoom's wheel handler calls `d3.pointer`, which needs `SVGPoint.matrixTransform` — not implemented in happy-dom — so it throws internally (swallowed by the DOM dispatch spec, never surfacing as a test failure, but the transform never actually changes either). I verified this in an isolated repro before touching the real test. Per the task's own guidance, I scaled the test back to: dispatching plain/ctrl+wheel events on the svg must not throw, and the label for a node placed far off-screen keeps finite (non-NaN/Infinity) x/y across both — a real but weaker guard than the ideal "transform actually moved" assertion.
+
+### Full suite
+
+```
+425 pass
+22 fail
+1635 expect() calls
+Ran 447 tests across 24 files.
+```
+
+All 22 failures are pre-existing and unrelated to this task. They belong to what looks like a separate, concurrent, in-progress TDD session actively writing new (currently red) tests into the same repo while I worked — I observed `src/nkp-hypergraph.test.ts` change on disk mid-session (new describe blocks: `"core zone geometry (not yet implemented)"`, `"attractorGroupCircles (not yet implemented)"`, plus new `createRegionsView` tests for a `"selecting"`/`"is-lit"` state and core-zone containment), and `git status` shows `src/landscape-geometry.test.ts`, `src/nkp-landscape.test.ts`, and a new `src/__probe__/` directory modified that I never touched. None of these 22 failures reference the six items I was assigned, and I did not modify or fix any of them — flagging this for your awareness since two sessions appear to be editing the same files concurrently.</result>
+<usage><subagent_tokens>173733</subagent_tokens><tool_uses>73</tool_uses><duration_ms>829549</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>brmq7pkdu</task-id>
+<tool-use-id>toolu_01KENu5d99ts71WcuzVnnGec</tool-use-id>
+<output-file>/tmp/claude-1000/-home-v0id-Documents-repos-residual-cli/518f20f9-0b93-46fb-b052-57a905ecd2f3/tasks/brmq7pkdu.output</output-file>
+<status>completed</status>
+<summary>Background command "sleep 270 &amp;&amp; echo keepalive" completed (exit code 0)</summary>
+</task-notification>
