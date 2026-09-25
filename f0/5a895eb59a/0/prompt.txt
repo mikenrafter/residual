@@ -1,0 +1,23 @@
+The tesselated min-distance should always apply. I'm noticing that the attraction pressures for intra-attractor force pressures are too strong. Rather than weakening them directly, impose the tesselated min distance more robustly. Why aren't they being applied robustly now?
+Also within the regions hypergraph, the projected text location is looking at the starting viewport rather than the actual viewport. It needs to look at the actual viewport. Make it do that.
+
+For the heatmap view, the slanted column labels are pushed downward when they shouldn't be. The theming on that view is too subtle. It's hard to tell what's focused & what's not.
+
+For the bundle view, the focused entities aren't getting opacity priority over the others. They should be. A similar effect to how the regions hypergraph works now.
+
+Many of the colors are too similar to eachother. I need for them to be generated in a way that creates more distinct colors.
+
+---
+
+First finish the isolated part you're working on now, then:
+
+Before working on this next part, commit staged, then commit unstaged. And use
+/rg-implement for the remainder of effort (both past and what I'm about to detail here)
+
+It's possible that the tesselation area size needs to be made bigger as well.
+
+I would like for there to be a circular region in the center of the graph where attractors aren't allowed to go into via normal forces. Rather than compressing all of the nodes into that area, lock any attractor group (after applying tesselation min-distance rules) that touches that area. This means that they need to be spawned outside of this area. All attractors should be spawned first, and the components second, within this area. Draw a dotted line noting the boundary of this area. This area should be where the components are spawned in, first without connections, then the connections get added. This area should not let the components out of it. This area should scale with the number of components.
+
+Bring the bundling slider from the bundle view over to the regions view as well. Make it do the same thing with the branched connection.
+
+You may consider yourself done once all I requested in my first ask and all I have added here are complete, passing tests and committed.

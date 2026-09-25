@@ -1,0 +1,54 @@
+{
+  "cli_version": "0.11.2",
+  "checkpoint_id": "f05a895eb59a",
+  "session_id": "518f20f9-0b93-46fb-b052-57a905ecd2f3",
+  "strategy": "manual-commit",
+  "created_at": "2026-09-25T11:36:01.291857832Z",
+  "branch": "view-landscape",
+  "checkpoints_count": 1,
+  "save_step_count": 1,
+  "files_touched": [
+    "src/view/components/defense.rs",
+    "src/view/components/ledger.rs",
+    "src/view/components/matrix.rs",
+    "src/view/components/mod.rs",
+    "src/view/shell.html",
+    "src/view/static_export.rs",
+    "web/generated/app.js",
+    "web/src/forms.test.ts",
+    "web/src/forms.ts",
+    "web/src/main.ts",
+    "web/src/matrix-interactions.test.ts",
+    "web/src/matrix-interactions.ts",
+    "web/src/nkp-bundle.ts",
+    "web/src/nkp-graph.ts",
+    "web/src/nkp-hypergraph.ts",
+    "web/src/nkp-seriation.ts"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-sonnet-5",
+  "turn_id": "b077daca8ce7",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 226,
+    "cache_creation_tokens": 217103,
+    "cache_read_tokens": 15104333,
+    "output_tokens": 95526,
+    "api_call_count": 113
+  },
+  "session_metrics": {
+    "turn_count": 1
+  },
+  "initial_attribution": {
+    "calculated_at": "2026-09-25T11:36:01.008790377Z",
+    "agent_lines": 977,
+    "agent_removed": 444,
+    "human_added": 114,
+    "human_modified": 0,
+    "human_removed": 0,
+    "total_committed": 1091,
+    "total_lines_changed": 1535,
+    "agent_percentage": 92.57328990228014,
+    "metric_version": 2
+  }
+}
