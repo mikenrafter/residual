@@ -1,0 +1,1 @@
+What's a better way to visualize this graph? There are a lot of connections, and the static attractor semicircle idea I had doesn't seem to be working very well.
