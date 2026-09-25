@@ -1,0 +1,52 @@
+{
+  "cli_version": "0.11.2",
+  "checkpoint_id": "7e417c0bad2d",
+  "strategy": "manual-commit",
+  "branch": "view-landscape",
+  "checkpoints_count": 23,
+  "files_touched": [
+    "src/view/shell.html",
+    "web/bun.lock",
+    "web/generated/app.js",
+    "web/package.json",
+    "web/src/landscape-dom.test.ts",
+    "web/src/landscape-dom.ts",
+    "web/src/landscape-geometry.test.ts",
+    "web/src/landscape-selection.test.ts",
+    "web/src/landscape-selection.ts",
+    "web/src/landscape-sidebar.test.ts",
+    "web/src/landscape-sidebar.ts",
+    "web/src/nkp-bundle.test.ts",
+    "web/src/nkp-bundle.ts",
+    "web/src/nkp-graph.ts",
+    "web/src/nkp-hypergraph.test.ts",
+    "web/src/nkp-hypergraph.ts",
+    "web/src/nkp-landscape.test.ts",
+    "web/src/nkp-landscape.ts",
+    "web/src/nkp-seriation.test.ts",
+    "web/src/nkp-seriation.ts"
+  ],
+  "sessions": [
+    {
+      "metadata": "/7e/417c0bad2d/0/metadata.json",
+      "transcript": "/7e/417c0bad2d/0/full.jsonl",
+      "compact_transcript": "/7e/417c0bad2d/0/transcript.jsonl",
+      "content_hash": "/7e/417c0bad2d/0/content_hash.txt",
+      "prompt": "/7e/417c0bad2d/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 202,
+    "cache_creation_tokens": 104572,
+    "cache_read_tokens": 24147562,
+    "output_tokens": 47300,
+    "api_call_count": 81,
+    "subagent_tokens": {
+      "input_tokens": 414,
+      "cache_creation_tokens": 918150,
+      "cache_read_tokens": 37954546,
+      "output_tokens": 184937,
+      "api_call_count": 207
+    }
+  }
+}

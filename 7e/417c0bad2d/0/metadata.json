@@ -1,0 +1,461 @@
+{
+  "cli_version": "0.11.2",
+  "checkpoint_id": "7e417c0bad2d",
+  "session_id": "a87041fa-8c41-48ed-a25a-1bf78a16ba55",
+  "strategy": "manual-commit",
+  "created_at": "2026-09-25T06:36:40.683742905Z",
+  "branch": "view-landscape",
+  "checkpoints_count": 23,
+  "save_step_count": 23,
+  "files_touched": [
+    "src/view/shell.html",
+    "web/bun.lock",
+    "web/generated/app.js",
+    "web/package.json",
+    "web/src/landscape-dom.test.ts",
+    "web/src/landscape-dom.ts",
+    "web/src/landscape-geometry.test.ts",
+    "web/src/landscape-selection.test.ts",
+    "web/src/landscape-selection.ts",
+    "web/src/landscape-sidebar.test.ts",
+    "web/src/landscape-sidebar.ts",
+    "web/src/nkp-bundle.test.ts",
+    "web/src/nkp-bundle.ts",
+    "web/src/nkp-graph.ts",
+    "web/src/nkp-hypergraph.test.ts",
+    "web/src/nkp-hypergraph.ts",
+    "web/src/nkp-landscape.test.ts",
+    "web/src/nkp-landscape.ts",
+    "web/src/nkp-seriation.test.ts",
+    "web/src/nkp-seriation.ts"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-opus-5-5",
+  "turn_id": "71716c7e135e",
+  "checkpoint_transcript_start": 1053,
+  "transcript_lines_at_start": 1053,
+  "compact_transcript_start": 130,
+  "token_usage": {
+    "input_tokens": 202,
+    "cache_creation_tokens": 104572,
+    "cache_read_tokens": 24147562,
+    "output_tokens": 47300,
+    "api_call_count": 81,
+    "subagent_tokens": {
+      "input_tokens": 414,
+      "cache_creation_tokens": 918150,
+      "cache_read_tokens": 37954546,
+      "output_tokens": 184937,
+      "api_call_count": 207
+    }
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "prompt-skill-claude-code-manual-keepalive-2026-09-25T03:48:03.307163703Z",
+      "event_type": "prompt_invocation",
+      "skill": {
+        "name": "manual-keepalive"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "prompt_slash_command",
+        "confidence": "explicit"
+      },
+      "turn_id": "9b532239a067",
+      "timestamp": "2026-09-25T03:48:03.307163703Z",
+      "native": {
+        "command": "/manual-keepalive"
+      },
+      "collapse": {
+        "target": "user_message",
+        "label": "/manual-keepalive",
+        "default_collapsed": true
+      }
+    },
+    {
+      "id": "claude-skill-toolu_01FEq7EmpT1vMUqPd3pLmi9J",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "rg-implement"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "f8bbbc9fdbac",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 1009,
+        "end": 1010,
+        "entry_ids": [
+          "72c453cc-2ad1-4a4a-932f-f8f1cf5f353a"
+        ],
+        "tool_use_id": "toolu_01FEq7EmpT1vMUqPd3pLmi9J"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_01FEq7EmpT1vMUqPd3pLmi9J"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: rg-implement",
+        "default_collapsed": true
+      }
+    },
+    {
+      "id": "prompt-skill-claude-code-manual-keepalive-2026-09-25T04:43:19.077569114Z",
+      "event_type": "prompt_invocation",
+      "skill": {
+        "name": "manual-keepalive"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "prompt_slash_command",
+        "confidence": "explicit"
+      },
+      "turn_id": "2c4b6c1ddafe",
+      "timestamp": "2026-09-25T04:43:19.077569114Z",
+      "native": {
+        "command": "/manual-keepalive"
+      },
+      "collapse": {
+        "target": "user_message",
+        "label": "/manual-keepalive",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 39
+  },
+  "initial_attribution": {
+    "calculated_at": "2026-09-25T06:36:40.163000161Z",
+    "agent_lines": 0,
+    "agent_removed": 0,
+    "human_added": 4272,
+    "human_modified": 1065,
+    "human_removed": 0,
+    "total_committed": 4272,
+    "total_lines_changed": 5337,
+    "agent_percentage": 0,
+    "metric_version": 2
+  },
+  "prompt_attributions": [
+    {
+      "checkpoint_number": 1,
+      "user_lines_added": 1,
+      "user_lines_removed": 0,
+      "agent_lines_added": 0,
+      "agent_lines_removed": 0,
+      "user_added_per_file": {
+        ".claude/scheduled_tasks.lock": 1
+      }
+    },
+    {
+      "checkpoint_number": 2,
+      "user_lines_added": 80,
+      "user_lines_removed": 1,
+      "agent_lines_added": 0,
+      "agent_lines_removed": 0,
+      "user_added_per_file": {
+        ".claude/scheduled_tasks.lock": 1,
+        "web/bun.lock": 77,
+        "web/package.json": 2
+      },
+      "user_removed_per_file": {
+        "web/package.json": 1
+      }
+    },
+    {
+      "checkpoint_number": 3,
+      "user_lines_added": 226,
+      "user_lines_removed": 0,
+      "agent_lines_added": 79,
+      "agent_lines_removed": 1,
+      "user_added_per_file": {
+        ".claude/scheduled_tasks.lock": 1,
+        "web/src/landscape-selection.test.ts": 225
+      }
+    },
+    {
+      "checkpoint_number": 4,
+      "user_lines_added": 540,
+      "user_lines_removed": 20,
+      "agent_lines_added": 359,
+      "agent_lines_removed": 1,
+      "user_added_per_file": {
+        ".claude/scheduled_tasks.lock": 1,
+        "web/src/landscape-dom.test.ts": 32,
+        "web/src/landscape-geometry.test.ts": 157,
+        "web/src/landscape-sidebar.test.ts": 137,
+        "web/src/nkp-bundle.test.ts": 178,
+        "web/src/nkp-seriation.test.ts": 35
+      },
+      "user_removed_per_file": {
+        "web/src/landscape-dom.test.ts": 18,
+        "web/src/nkp-bundle.test.ts": 1,
+        "web/src/nkp-seriation.test.ts": 1
+      }
+    },
+    {
+      "checkpoint_number": 5,
+      "user_lines_added": 199,
+      "user_lines_removed": 0,
+      "agent_lines_added": 880,
+      "agent_lines_removed": 3,
+      "user_added_per_file": {
+        ".claude/scheduled_tasks.lock": 1,
+        "web/src/nkp-seriation.test.ts": 198
+      }
+    },
+    {
+      "checkpoint_number": 6,
+      "user_lines_added": 491,
+      "user_lines_removed": 2,
+      "agent_lines_added": 1078,
+      "agent_lines_removed": 3,
+      "user_added_per_file": {
+        ".claude/scheduled_tasks.lock": 1,
+        "web/src/nkp-hypergraph.test.ts": 323,
+        "web/src/nkp-landscape.test.ts": 167
+      },
+      "user_removed_per_file": {
+        "web/src/nkp-hypergraph.test.ts": 1,
+        "web/src/nkp-landscape.test.ts": 1
+      }
+    },
+    {
+      "checkpoint_number": 7,
+      "user_lines_added": 1,
+      "user_lines_removed": 0,
+      "agent_lines_added": 1568,
+      "agent_lines_removed": 5,
+      "user_added_per_file": {
+        ".claude/scheduled_tasks.lock": 1
+      }
+    },
+    {
+      "checkpoint_number": 8,
+      "user_lines_added": 1,
+      "user_lines_removed": 0,
+      "agent_lines_added": 1568,
+      "agent_lines_removed": 5,
+      "user_added_per_file": {
+        ".claude/scheduled_tasks.lock": 1
+      }
+    },
+    {
+      "checkpoint_number": 9,
+      "user_lines_added": 1,
+      "user_lines_removed": 0,
+      "agent_lines_added": 1568,
+      "agent_lines_removed": 5,
+      "user_added_per_file": {
+        ".claude/scheduled_tasks.lock": 1
+      }
+    },
+    {
+      "checkpoint_number": 10,
+      "user_lines_added": 280,
+      "user_lines_removed": 6,
+      "agent_lines_added": 1568,
+      "agent_lines_removed": 5,
+      "user_added_per_file": {
+        ".claude/scheduled_tasks.lock": 1,
+        "web/src/landscape-dom.ts": 32,
+        "web/src/landscape-selection.ts": 156,
+        "web/src/landscape-sidebar.ts": 83,
+        "web/src/nkp-bundle.ts": 3,
+        "web/src/nkp-graph.ts": 5
+      },
+      "user_removed_per_file": {
+        "web/src/landscape-dom.ts": 6
+      }
+    },
+    {
+      "checkpoint_number": 11,
+      "user_lines_added": 338,
+      "user_lines_removed": 202,
+      "agent_lines_added": 1847,
+      "agent_lines_removed": 11,
+      "user_added_per_file": {
+        ".claude/scheduled_tasks.lock": 1,
+        "web/src/nkp-bundle.ts": 337
+      },
+      "user_removed_per_file": {
+        "web/src/nkp-bundle.ts": 202
+      }
+    },
+    {
+      "checkpoint_number": 12,
+      "user_lines_added": 149,
+      "user_lines_removed": 36,
+      "agent_lines_added": 2184,
+      "agent_lines_removed": 213,
+      "user_added_per_file": {
+        ".claude/scheduled_tasks.lock": 1,
+        "src/view/shell.html": 7,
+        "web/src/nkp-bundle.ts": 9,
+        "web/src/nkp-landscape.ts": 132
+      },
+      "user_removed_per_file": {
+        "src/view/shell.html": 2,
+        "web/src/nkp-bundle.ts": 3,
+        "web/src/nkp-landscape.ts": 31
+      }
+    },
+    {
+      "checkpoint_number": 13,
+      "user_lines_added": 603,
+      "user_lines_removed": 172,
+      "agent_lines_added": 2329,
+      "agent_lines_removed": 246,
+      "user_added_per_file": {
+        ".claude/scheduled_tasks.lock": 1,
+        "src/view/shell.html": 43,
+        "web/generated/app.js": 523,
+        "web/src/nkp-bundle.ts": 36
+      },
+      "user_removed_per_file": {
+        "src/view/shell.html": 1,
+        "web/generated/app.js": 156,
+        "web/src/nkp-bundle.ts": 15
+      }
+    },
+    {
+      "checkpoint_number": 14,
+      "user_lines_added": 1,
+      "user_lines_removed": 0,
+      "agent_lines_added": 2916,
+      "agent_lines_removed": 403,
+      "user_added_per_file": {
+        ".claude/scheduled_tasks.lock": 1
+      }
+    },
+    {
+      "checkpoint_number": 15,
+      "user_lines_added": 1,
+      "user_lines_removed": 0,
+      "agent_lines_added": 2916,
+      "agent_lines_removed": 403,
+      "user_added_per_file": {
+        ".claude/scheduled_tasks.lock": 1
+      }
+    },
+    {
+      "checkpoint_number": 16,
+      "user_lines_added": 730,
+      "user_lines_removed": 244,
+      "agent_lines_added": 2916,
+      "agent_lines_removed": 403,
+      "user_added_per_file": {
+        ".claude/scheduled_tasks.lock": 1,
+        "src/view/shell.html": 7,
+        "web/generated/app.js": 300,
+        "web/src/nkp-landscape.ts": 2,
+        "web/src/nkp-seriation.ts": 420
+      },
+      "user_removed_per_file": {
+        "web/generated/app.js": 96,
+        "web/src/nkp-landscape.ts": 21,
+        "web/src/nkp-seriation.ts": 127
+      }
+    },
+    {
+      "checkpoint_number": 17,
+      "user_lines_added": 1,
+      "user_lines_removed": 0,
+      "agent_lines_added": 3614,
+      "agent_lines_removed": 616,
+      "user_added_per_file": {
+        ".claude/scheduled_tasks.lock": 1
+      }
+    },
+    {
+      "checkpoint_number": 18,
+      "user_lines_added": 1,
+      "user_lines_removed": 0,
+      "agent_lines_added": 3614,
+      "agent_lines_removed": 616,
+      "user_added_per_file": {
+        ".claude/scheduled_tasks.lock": 1
+      }
+    },
+    {
+      "checkpoint_number": 19,
+      "user_lines_added": 23,
+      "user_lines_removed": 1,
+      "agent_lines_added": 3614,
+      "agent_lines_removed": 616,
+      "user_added_per_file": {
+        ".claude/scheduled_tasks.lock": 1,
+        "web/src/nkp-hypergraph.ts": 22
+      },
+      "user_removed_per_file": {
+        "web/src/nkp-hypergraph.ts": 1
+      }
+    },
+    {
+      "checkpoint_number": 20,
+      "user_lines_added": 579,
+      "user_lines_removed": 198,
+      "agent_lines_added": 3636,
+      "agent_lines_removed": 617,
+      "user_added_per_file": {
+        ".claude/scheduled_tasks.lock": 1,
+        "web/src/nkp-hypergraph.ts": 576,
+        "web/src/nkp-landscape.ts": 2
+      },
+      "user_removed_per_file": {
+        "web/src/nkp-hypergraph.ts": 178,
+        "web/src/nkp-landscape.ts": 20
+      }
+    },
+    {
+      "checkpoint_number": 21,
+      "user_lines_added": 393,
+      "user_lines_removed": 124,
+      "agent_lines_added": 4195,
+      "agent_lines_removed": 796,
+      "user_added_per_file": {
+        ".claude/scheduled_tasks.lock": 1,
+        "src/view/shell.html": 8,
+        "web/generated/app.js": 384
+      },
+      "user_removed_per_file": {
+        "web/generated/app.js": 124
+      }
+    },
+    {
+      "checkpoint_number": 22,
+      "user_lines_added": 1,
+      "user_lines_removed": 0,
+      "agent_lines_added": 4569,
+      "agent_lines_removed": 902,
+      "user_added_per_file": {
+        ".claude/scheduled_tasks.lock": 1
+      }
+    },
+    {
+      "checkpoint_number": 23,
+      "user_lines_added": 718,
+      "user_lines_removed": 59,
+      "agent_lines_added": 4569,
+      "agent_lines_removed": 902,
+      "user_added_per_file": {
+        ".claude/scheduled_tasks.lock": 1,
+        "src/view/shell.html": 13,
+        "web/generated/app.js": 317,
+        "web/src/landscape-geometry.ts": 163,
+        "web/src/nkp-hypergraph.ts": 224
+      },
+      "user_removed_per_file": {
+        "src/view/shell.html": 5,
+        "web/generated/app.js": 23,
+        "web/src/nkp-hypergraph.ts": 31
+      }
+    }
+  ]
+}
