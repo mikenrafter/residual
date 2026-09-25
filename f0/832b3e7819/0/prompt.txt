@@ -1,0 +1,13 @@
+spawn agents on cursor-agent from PATH with `auto` as the model. Use manual keepalive. Also emit a handoff summary
+
+---
+
+<task-notification>
+<task-id>aab770e393ea3d7fb</task-id>
+<tool-use-id>REDACTED</tool-use-id>
+<output-file>/tmp/claude-1000/-home-v0id-Documents-repos-residual-cli/518f20f9-0b93-46fb-b052-57a905ecd2f3/tasks/aab770e393ea3d7fb.output</output-file>
+<status>failed</status>
+<summary>Agent "Phase E: boundary rendering, drag clamp, spawn areas" failed: Agent terminated early due to an API error: You've hit your monthly spend limit · raise it at claude.ai/settings/usage?from=cc_cli_limit_message · your session limit resets 2pm (America/Denver) (error type rate_limit, HTTP 429, request id req_011CfQTBERQrhxpXbrcVcAQ6, model sent to the API: claude-sonnet-5)</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>Now let's remove `pushOutsideCore` and add `attractorSpawnAngle`, then rewrite `seedPosition`.</result>
+</task-notification>

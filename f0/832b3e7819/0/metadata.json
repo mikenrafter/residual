@@ -1,0 +1,120 @@
+{
+  "cli_version": "0.11.2",
+  "checkpoint_id": "f0832b3e7819",
+  "session_id": "518f20f9-0b93-46fb-b052-57a905ecd2f3",
+  "strategy": "manual-commit",
+  "created_at": "2026-09-25T16:28:18.72466991Z",
+  "branch": "view-landscape",
+  "checkpoints_count": 2,
+  "save_step_count": 2,
+  "files_touched": [],
+  "agent": "Claude Code",
+  "model": "claude-sonnet-5",
+  "turn_id": "a5f22c29bb42",
+  "checkpoint_transcript_start": 2279,
+  "transcript_lines_at_start": 2279,
+  "compact_transcript_start": 288,
+  "token_usage": {
+    "input_tokens": 16,
+    "cache_creation_tokens": 15278,
+    "cache_read_tokens": 2289992,
+    "output_tokens": 11699,
+    "api_call_count": 9,
+    "subagent_tokens": {
+      "input_tokens": 98,
+      "cache_creation_tokens": 78754,
+      "cache_read_tokens": 4594251,
+      "output_tokens": 31420,
+      "api_call_count": 49
+    }
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "prompt-skill-claude-code-manual-keepalive-2026-09-25T11:49:03.197304999Z",
+      "event_type": "prompt_invocation",
+      "skill": {
+        "name": "manual-keepalive"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "prompt_slash_command",
+        "confidence": "explicit"
+      },
+      "turn_id": "52ce8c41e58a",
+      "timestamp": "2026-09-25T11:49:03.197304999Z",
+      "native": {
+        "command": "/manual-keepalive"
+      },
+      "collapse": {
+        "target": "user_message",
+        "label": "/manual-keepalive",
+        "default_collapsed": true
+      }
+    },
+    {
+      "id": "claude-skill-toolu_019TaGFQRfvhnU6QcKUheAdB",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "manual-keepalive"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "a5f22c29bb42",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 2338,
+        "end": 2339,
+        "entry_ids": [
+          "30ce51a1-9d40-46c4-b994-a125a49618eb"
+        ],
+        "tool_use_id": "toolu_019TaGFQRfvhnU6QcKUheAdB"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_019TaGFQRfvhnU6QcKUheAdB"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: manual-keepalive",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 17
+  },
+  "prompt_attributions": [
+    {
+      "checkpoint_number": 1,
+      "user_lines_added": 0,
+      "user_lines_removed": 0,
+      "agent_lines_added": 0,
+      "agent_lines_removed": 0
+    },
+    {
+      "checkpoint_number": 2,
+      "user_lines_added": 0,
+      "user_lines_removed": 0,
+      "agent_lines_added": 0,
+      "agent_lines_removed": 0
+    },
+    {
+      "checkpoint_number": 3,
+      "user_lines_added": 69,
+      "user_lines_removed": 22,
+      "agent_lines_added": 0,
+      "agent_lines_removed": 0,
+      "user_added_per_file": {
+        ".claude/scheduled_tasks.lock": 1,
+        "web/src/nkp-hypergraph.ts": 68
+      },
+      "user_removed_per_file": {
+        "web/src/nkp-hypergraph.ts": 22
+      }
+    }
+  ]
+}
