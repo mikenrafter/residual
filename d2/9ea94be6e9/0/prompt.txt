@@ -1,0 +1,8 @@
+The tesselated min-distance should always apply. I'm noticing that the attraction pressures for intra-attractor force pressures are too strong. Rather than weakening them directly, impose the tesselated min distance more robustly. Why aren't they being applied robustly now?
+Also within the regions hypergraph, the projected text location is looking at the starting viewport rather than the actual viewport. It needs to look at the actual viewport. Make it do that.
+
+For the heatmap view, the slanted column labels are pushed downward when they shouldn't be. The theming on that view is too subtle. It's hard to tell what's focused & what's not.
+
+For the bundle view, the focused entities aren't getting opacity priority over the others. They should be. A similar effect to how the regions hypergraph works now.
+
+Many of the colors are too similar to eachother. I need for them to be generated in a way that creates more distinct colors.
