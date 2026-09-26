@@ -1,0 +1,35 @@
+In the regions display mode, the non-focused forces should not have their names rendered, period. Only when they are directly focused or are in the connected set. Not the semi-focused set, nor the unfocused one ... don't render those names.
+
+Also, I'm not caring much for the different attraction behavior between the 2 force types, just use repel others and attract same in all cases.
+
+When dragging a node, always render the tessellation point the node would snap to if it was released in that moment. I would like all tessellation min-distance behavior to be aligned on a global grid.
+
+The regions bundling should be bidirectional. Both the force -> component (1-many) and the component -> force (1-many) lines should be bundled.
+
+When I toggle lock components, that should apply immediately
+
+For attractors, I would like for their shapes to be constrained to groupings like so:
+2 forces: adjacent tessellation points, pill
+3 forces: adjacent tessellation points, triangle
+4 forces: adjacent tessellation points, parallelogram
+5 forces: adjacent tessellation points, dice 5 pattern
+6 forces: adjacent tessellation points, hexagon
+7 forces: adjacent tessellation points, hexagon with center dot
+8+ any composition of 3-7, choosing the most similar 2 distinct numbers, always (e.g. 8=3, 5 or 9=4,5 or 10=4,6, etc)... When composed of multiple smaller shapes, do not place them adjacent. Their nearest tessellation points must be 1 extra snap away.
+
+Organize these sub-attractor shapes such that those with the most similar connections are evenly spread between the shapes. If there is only 1 shape, place them on opposing sides. Try to get as even of a split between purposes and stressors. Stressors will outnumber purposes in most cases.
+
+Organize the attractor groups in a similar manner. When laying them out initially, alternate between small attractor groups and large attractor groups. Just pick the highest count to start, then the closest median number down, the median up, so forth... Let's say there's 20, 18, 16, 14, 12, 10, 8, 6, 4, 2, 1... The order they're picked would be 20, 8, 14, 4, 12, 2, 16, 6, 10, 1, 18. Note how it's choosing the further value when there are 2 medians.
+
+Any questions?
+
+---
+
+Alternate the bisection direction for the radial placement logic...
+When you pick the largest value (i.e. 12 in 12,10,9,7,5,3), there is only one direction to go: lower. Thus, the median list element is 7 (10,9 higher and 5,3 lower). Now, 7 and 12 have already been picked, making the remaining values 10,9 and 5,3 (remember we just picked 7 and are going higher now). Of the 2 higher, 10 is higher (further in the direction we're headed), so we pick 10. Now the list is 9,5,3. We're headed lower. 5 is the median element. Now we only have 9 higher, so we pick 9. There is only one value lower 3, we pick 3. We are out of elements. Placement order has been set. You can walk through the [20..20-2*n while >1,1] example and see this logic unfold.
+
+Modify the plan with this clarification, and implement the plan.
+
+---
+
+explain your confusion in precise terms, where can I clear things up here?
