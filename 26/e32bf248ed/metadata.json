@@ -1,0 +1,29 @@
+{
+  "cli_version": "0.11.2",
+  "checkpoint_id": "26e32bf248ed",
+  "strategy": "manual-commit",
+  "branch": "view-landscape",
+  "checkpoints_count": 5,
+  "files_touched": [
+    "web/generated/app.js",
+    "web/src/landscape-triangular-lattice.test.ts",
+    "web/src/landscape-triangular-lattice.ts",
+    "web/src/nkp-hypergraph.ts"
+  ],
+  "sessions": [
+    {
+      "metadata": "/26/e32bf248ed/0/metadata.json",
+      "transcript": "/26/e32bf248ed/0/full.jsonl",
+      "compact_transcript": "/26/e32bf248ed/0/transcript.jsonl",
+      "content_hash": "/26/e32bf248ed/0/content_hash.txt",
+      "prompt": "/26/e32bf248ed/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 606,
+    "cache_creation_tokens": 589326,
+    "cache_read_tokens": 79246912,
+    "output_tokens": 240341,
+    "api_call_count": 305
+  }
+}

@@ -1,0 +1,73 @@
+The last few changes harmed the codebase more than they helped.
+
+The new lattice structure is desired, but it seems the old pyramidal structure generator is still present and using a coordinate space disjoint from the new lattice.
+
+It also looks like my request for even height and even width rhombi, except for those intersecting with the annuli, those are half height ---  wasn't well handled by the agent. The # of angular steps maps up with the number of hops the prior lattice used.
+
+Please actually invert the lattice on the stressor ring. It's currently bent inward into the annulus. It should be reaching out as far as the tallest pyramid + 3 more hops.
+
+Note that vertical/amplitudal hops are not directly controlled by adding more angular steps. It's the distance calculated that actually controls that. With the width/height actually topologically constrained, it's simple to calculate the distance it needs to go.
+
+Everything to do with a lattice in the regions display graph should be using this shared lattice implementation in the backend. You are free to make codewise improvements to it.
+
+Remember to preserve the 3 regions major and 2 minor regions: innermost circle/purposes - tall/radius/amplitude/angular # is calculated by the purpose pyramidal needs, non-lattice area - inner annulus - 2 hops tall - angular # not applicable, component ring - 3 hops tall - should have the same angular steps as the innermost circle + 2, non-lattice area - outer annulus - an undefined number of hops tall - 2 min - max is determined by the stressor pyramidal needs - angular # not applicable, outer ring - angular # driven by stressor pyramidal needs - hops tall is pyramidal needs + 3 more hops.
+
+
+Any questions before beginning implementation?
+
+---
+
+<task-notification>
+<task-id>a9aa9a00f4bbb0720</task-id>
+<tool-use-id>toolu_01T1Y8SLCkNaRESURRGaZhV5</tool-use-id>
+<output-file>/tmp/claude-1000/-home-v0id-Documents-repos-residual-cli/57de81f3-4741-44c1-b116-d4160add63f0/tasks/a9aa9a00f4bbb0720.output</output-file>
+<status>completed</status>
+<summary>Agent "Locate lattice and pyramidal generator code" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>This is a standalone (independent) canvas prototype, unrelated to the app's rendering path — confirms it's a design prototype only, not wired into `nkp-hypergraph.ts`. That's enough for a complete picture.
+
+## Summary
+
+**1. New lattice implementation** — `/home/v0id/Documents/repos/residual-cli/web/src/landscape-triangular-lattice.ts`. Key pieces: `miniPyramidLayersForCount`/`miniPyramidCellsForLayers` (dual-ring frustums, lines 309-359), `layoutAttractorDualRingMiniPyramids` (418-518), `dualRingRadialStack`/`DualRingRadialStack` (520-653), `curvedSprocketPathPoints`/`canonicalCurvedSprocketLattice`/`CanonicalCurvedSprocketLattice` (737-930), `axialToDualRingPixel`/`pixelToDualRingAxial` (949-1002). Consumed from `/home/v0id/Documents/repos/residual-cli/web/src/nkp-hypergraph.ts` (the "regions display graph" module, invoked as `createRegionsView` from `nkp-landscape.ts:18`). A standalone, disconnected prototype also exists at `web/curved-lattice-generator.html` (not wired into the app).
+
+**2. Old pyramid generator** — same file: `pyramidLayersForCount` (265-291, sequence 1·2·3·3:1·3:2…), `pyramidCellsForLayers` (1081-1094, single ring with `r = 0 - i`, disjoint coordinate space from the dual-ring cells), `partitionPyramidSubshapes` (1150-1195), `layoutAttractorPyramidsOnRing` (1344-1423). It is still **imported** into `nkp-hypergraph.ts` (lines 28, 33, 37: `layoutAttractorPyramidsOnRing`, `outerRingSlotsForPyramids`, `pyramidLayersForCount`) but grep confirms **no call sites** in the body — dead imports. `regionsOuterRadius` (nkp-hypergraph.ts:462) is explicitly `@deprecated`, superseded by `regionsDualRingStack`.
+
+**3. "1,2,2:1,3:1,…" layer scheme** — `miniPyramidLayersForCount` (landscape-triangular-lattice.ts:309-335), the NEW dual-ring generator. It's distinct from the old `pyramidLayersForCount` (odd-frustum sequence). Referenced by `regionsDualRingStack` (nkp-hypergraph.ts:477-493) and `layoutAttractorDualRingMiniPyramids`.
+
+**4. Angular step counts**: purpose ring uses `outerRingAxialRadiusForSlots(purposeSlots)` (dualRingRadialStack, line 555) then `6 * ring` slots per axial ring (hardcoded hex-ring formula, e.g. nkp-hypergraph.ts:1864-1868, `dualRingRadialStack.ts` line 425-426 `6 * rings.purposeRing`/`6 * rings.stressorRing`); component ring capacity via `capacityForHops` loop (560-567, `6 * ring` per hop) growing until it fits `componentCount`; stressor ring same `6*ring` pattern plus a max() floor. So angular steps are derived from hop/ring index via the constant hex-lattice `6*ring` rule, not directly from pyramid layer widths (though base widths feed into how many hops/rings are needed).
+
+**5. Rhombi cell width/height**: `canonicalCurvedSprocketLattice` (790-930) — `width = 2π·outerRadius/cellCount`, `height = radialSpan/boundaryHeight` (852-854), uniform for every cell. "Half height at annulus intersection" is only a stub: `boundaryCells.top`/`bottom` are flagged `halfHeight: true` (855-856) but no geometry actually halves their height/dimensions — `cellDimensions` is uniform for all cells, so this is an attempted-but-unimplemented feature.
+
+**6. Annulus boundaries &amp; outward-reach bug candidate**: `dualRingRadialStack` computes `innerAnnulus`/`outerAnnulus`/`componentBand` (landscape-triangular-lattice.ts:581-609); `radiusForDualRingAxial` (633-653) maps axial ring → pixel radius, monotonically increasing outward, and is passed explicitly as `radiusForRing` at the main call site (nkp-hypergraph.ts:1144-1152), so it overrides the lattice's own orientation-based radius logic there. However, `axialToDualRingPixel` (landscape-triangular-lattice.ts:949-959) **hardcodes `orientation: "inner"`** for every cell regardless of whether it's a purpose or stressor cell (line 951). Inside `canonicalCurvedSprocketLattice`'s `project()` (881-900), when no `radiusForRing` override is supplied, `orientation === "inner"` selects the "radius decreases with ring index" branch (`outerRadius - row*...`) — i.e., stressor cells (which have larger ring indices) would resolve to *smaller* radii, bending inward. This only doesn't manifest at the primary call site because `radiusForRing` is explicitly passed; but the hardcoded `"inner"` orientation is dead/wrong regardless, and any code path invoking `canonicalCurvedSprocketLattice` without a `radiusForRing` override (e.g., a future refactor) combined with this hardcoded orientation is the concrete sign-inversion bug candidate matching the "bent inward into the annulus" symptom.
+
+**7. Call sites in `nkp-hypergraph.ts`**: `regionsDualRingStack`/`regionsOuterRadius` (462-493), `currentDualRingStack`/`currentDualRingProjection` building the canonical lattice with `radiusForRing` override (1127-1160), `layoutAttractorDualRingMiniPyramids` invocation for force placement (1362-1365), a second independent `canonicalCurvedSprocketLattice` construction purely for the visual mesh toggle (1869-1875, no `radiusForRing`), and repeated `axialCellOnRingAtAngle`/`axialToDualRingPixel`/`pixelToDualRingAxial` conversions scattered at 2174, 2195, 2229-2231, 2610, 2639-2651, 2681, 2698. Two independent lattice constructions (1144 vs 1869) is the main duplication a refactor should collapse into one shared instance.</result>
+<usage><subagent_tokens>63311</subagent_tokens><tool_uses>25</tool_uses><duration_ms>155013</duration_ms></usage>
+</task-notification>
+
+---
+
+Node placement *should not be hex resolution*!!! It should be the curvedsprocketlattice. The angular # should be equal to the number of spots on the edge that are needed.
+
+The rendered version should match the real snapping behavior underneath exactly. Every vertice/snap point should be aligned.
+
+The "decorative mesh" is really an informative one, but it's still decoupled from the real behavior. Thus, you're not done.
+
+Please help me rectify your misunderstanding. Explain your understanding and ask me questions. Let's get on the same page here.
+
+---
+
+Preserve: the current goal, the step in progress and its exact next action, decisions already made and why, and every approach already tried and rejected.
+Discard: file contents already read, superseded plans, and tool output that has been acted on.
+Reason for compacting now: idle cache expiry
+
+---
+
+live, built as you describe with a q/r window scan.
+
+apologies for the compaction message, that tool has been misfiring all day. Just continue on.
+
+What else do you needed from me?
+
+---
+
+resume after requested compaction
