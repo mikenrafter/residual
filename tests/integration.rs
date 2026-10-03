@@ -588,3 +588,31 @@ fn skill_check_install_subcommand_help_succeeds() {
         "help should mention check-install, got: {text}"
     );
 }
+
+/// `residual init` inside a repo must initialize the repo, not adopt a stray `residual/`
+/// husk (no config.toml) sitting in an ancestor directory.
+#[test]
+fn init_ignores_stray_ancestor_residual_dir() {
+    let parent = TempDir::new().expect("tempdir");
+    std::fs::create_dir_all(parent.path().join("residual/.git/hooks")).expect("seed husk");
+    let repo = TempDir::new_in(parent.path()).expect("repo dir");
+    assert!(Command::new("git")
+        .args(["init", "-q"])
+        .current_dir(repo.path())
+        .status()
+        .expect("git init")
+        .success());
+
+    let out = run(&repo, &["init"]);
+    assert!(
+        out.status.success(),
+        "init failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+
+    assert!(repo.path().join("residual/config.toml").is_file());
+    assert!(
+        !parent.path().join("residual/config.toml").exists(),
+        "parent husk must stay untouched"
+    );
+}

@@ -67,19 +67,47 @@ residual branch sync-commit >/dev/null 2>&1 || true
     Ok(())
 }
 
+/// Resolve the hooks directory through git itself (`rev-parse --git-path hooks`), which
+/// honors `core.hooksPath`, linked worktrees (where `.git` is a file) and the common git
+/// dir. Nothing is created outside the repository's git dir: a hooks dir that is missing
+/// and not under the git dir (e.g. a stale `core.hooksPath` after a repo rename) is an error.
 fn find_git_hooks_dir() -> Result<std::path::PathBuf> {
     let cwd = std::env::current_dir().context("failed to get current directory")?;
-    let mut dir = cwd.as_path();
-    loop {
-        let candidate = dir.join(".git/hooks");
-        if candidate.is_dir() {
-            return Ok(candidate);
-        }
-        match dir.parent() {
-            Some(parent) => dir = parent,
-            None => anyhow::bail!("could not find .git/hooks directory (not a git repository?)"),
-        }
+    let hooks = git_path(&cwd, &["rev-parse", "--git-path", "hooks"])
+        .context("could not resolve .git/hooks directory (not a git repository?)")?;
+    if hooks.is_dir() {
+        return Ok(hooks);
     }
+    let common = git_path(&cwd, &["rev-parse", "--git-common-dir"])?;
+    if hooks.starts_with(&common) {
+        std::fs::create_dir_all(&hooks)
+            .with_context(|| format!("failed to create {}", hooks.display()))?;
+        return Ok(hooks);
+    }
+    anyhow::bail!(
+        "hooks directory {} does not exist and is outside the git dir {} — check core.hooksPath \
+         (stale after a repo rename?)",
+        hooks.display(),
+        common.display()
+    )
+}
+
+/// Run a git path query in `cwd` and return the result as an absolute path.
+fn git_path(cwd: &std::path::Path, args: &[&str]) -> Result<std::path::PathBuf> {
+    let out = std::process::Command::new("git")
+        .args(args)
+        .current_dir(cwd)
+        .output()
+        .context("failed to run git")?;
+    if !out.status.success() {
+        anyhow::bail!(
+            "git {} failed: {}",
+            args.join(" "),
+            String::from_utf8_lossy(&out.stderr).trim()
+        );
+    }
+    let raw = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    Ok(cwd.join(raw))
 }
 
 fn marker_begin(name: &str) -> String {
@@ -187,6 +215,92 @@ mod tests {
         let installed = install();
         let _ = std::env::set_current_dir(&prev);
         installed.unwrap();
+    }
+
+    /// Hooks resolve via git itself (`rev-parse --git-path hooks`): a worktree's `.git`
+    /// is a file, and the walk-up must never land in an unrelated ancestor's `.git/hooks`.
+    #[test]
+    fn install_in_worktree_writes_hooks_to_resolved_git_path() {
+        let dir = tempdir().unwrap();
+        let main = dir.path().join("main");
+        std::fs::create_dir_all(&main).unwrap();
+        init_git_repo(&main);
+        std::fs::write(main.join("f"), "x").unwrap();
+        for args in [vec!["add", "f"], vec!["commit", "-q", "-m", "init"]] {
+            assert!(Command::new("git")
+                .args(&args)
+                .current_dir(&main)
+                .status()
+                .unwrap()
+                .success());
+        }
+        let wt = dir.path().join("wt");
+        assert!(Command::new("git")
+            .args([
+                "worktree",
+                "add",
+                "-q",
+                wt.to_str().unwrap(),
+                "-b",
+                "wt-branch"
+            ])
+            .current_dir(&main)
+            .status()
+            .unwrap()
+            .success());
+
+        install_in(&wt);
+
+        assert!(
+            main.join(".git/hooks/pre-commit").is_file(),
+            "worktrees share the common git dir's hooks"
+        );
+    }
+
+    /// A stale absolute `core.hooksPath` (e.g. repo renamed) must fail loudly rather than
+    /// materialize a directory outside the repo's git dir.
+    #[test]
+    fn install_refuses_to_create_stale_hooks_path_outside_git_dir() {
+        let dir = tempdir().unwrap();
+        let repo = dir.path().join("repo");
+        std::fs::create_dir_all(&repo).unwrap();
+        init_git_repo(&repo);
+        let stale = dir.path().join("old-name/.git/hooks");
+        assert!(Command::new("git")
+            .args(["config", "core.hooksPath", stale.to_str().unwrap()])
+            .current_dir(&repo)
+            .status()
+            .unwrap()
+            .success());
+
+        let _guard = INSTALL_CWD_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let prev = std::env::current_dir().unwrap();
+        std::env::set_current_dir(&repo).unwrap();
+        let installed = install();
+        let _ = std::env::set_current_dir(&prev);
+
+        assert!(installed.is_err(), "stale hooksPath must be an error");
+        assert!(
+            !dir.path().join("old-name").exists(),
+            "must not create directories outside the git dir"
+        );
+    }
+
+    /// Outside a git repo there is no hooks dir to resolve.
+    #[test]
+    fn install_outside_git_repo_errors_without_creating_anything() {
+        let dir = tempdir().unwrap();
+        let _guard = INSTALL_CWD_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let prev = std::env::current_dir().unwrap();
+        std::env::set_current_dir(dir.path()).unwrap();
+        let installed = install();
+        let _ = std::env::set_current_dir(&prev);
+        assert!(installed.is_err());
+        assert!(!dir.path().join(".git").exists());
     }
 
     /// Contract for nix/sandbox: installed hooks must not rely on `env bash`.
