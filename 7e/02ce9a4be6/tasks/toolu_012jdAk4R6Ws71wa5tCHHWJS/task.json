@@ -1,0 +1,7 @@
+{
+  "tool_use_id": "toolu_012jdAk4R6Ws71wa5tCHHWJS",
+  "agent_id": "ac22fe8177704cc86",
+  "subagent_type": "sonnet-high",
+  "task_description": "Allow unwrap in tests only",
+  "started_at": "2026-10-03T23:09:54.156832263-06:00"
+}
