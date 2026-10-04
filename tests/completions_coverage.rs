@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used)] // helpers outside #[test] fns are not covered by clippy.toml
 /// Ensures fish completions never reference commands that don't exist and never
 /// silently drop a subcommand when the CLI gains or renames one.
 ///

@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used)] // helpers outside #[test] fns are not covered by clippy.toml
 //! A-02 Terminology Drift — S-12 lexicon alias matching in outcome validation.
 
 use std::process::Command;
