@@ -64,6 +64,14 @@ pub enum Command {
         #[command(subcommand)]
         target: UpdateTarget,
     },
+    /// Record a candidate the operator turned down, with a reason.
+    Dismiss {
+        /// Overwrite session snapshot when residual files drifted outside this tool.
+        #[arg(long)]
+        force: bool,
+        #[command(subcommand)]
+        target: DismissTarget,
+    },
     /// Grant short-lived permission for sidecar-backed metadata writes.
     Write {
         #[command(subcommand)]
@@ -631,6 +639,29 @@ pub enum UpdateTarget {
 }
 
 #[derive(Subcommand)]
+pub enum DismissTarget {
+    /// Record a candidate attractor pairing as dismissed (pairing-dismissals.csv).
+    Pairing {
+        /// Attractor name (or A-nn id) proposed for the north pole.
+        #[arg(long)]
+        north: String,
+        /// Attractor name (or A-nn id) proposed for the south pole.
+        #[arg(long)]
+        south: String,
+        /// weak: the two do not describe opposite extremes of one condition.
+        /// slot-taken: they do, but one attractor is already paired.
+        #[arg(long, value_enum)]
+        reason: DismissReasonArg,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
+pub enum DismissReasonArg {
+    Weak,
+    SlotTaken,
+}
+
+#[derive(Subcommand)]
 pub enum ListTarget {
     Stressors,
     Purposes,
@@ -794,6 +825,7 @@ pub fn run() -> Result<()> {
             ),
         },
         Command::Update { force, target } => crate::storage::update(&cfg, target, force),
+        Command::Dismiss { force, target } => crate::storage::dismiss(&cfg, target, force),
         Command::Write { op } => match op {
             WriteOp::Authorize { minutes } => {
                 let expires_at = crate::storage::write_authorization::authorize(&cfg, minutes)?;

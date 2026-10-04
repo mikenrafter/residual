@@ -84,6 +84,7 @@ pub fn managed_rel_paths(residual_dir: &Path) -> Result<Vec<String>> {
         "residues.csv".to_string(),
         "components.csv".to_string(),
         "pairings.csv".to_string(),
+        "pairing-dismissals.csv".to_string(),
         "config.toml".to_string(),
         ".walk-review.toml".to_string(),
     ];
@@ -284,6 +285,13 @@ mod tests {
         let guard = begin_mutation(&residual, true).unwrap();
         guard.commit().unwrap();
         assert!(detect_drift(&residual).unwrap().is_clean());
+    }
+
+    #[test]
+    fn managed_rel_paths_includes_pairing_dismissals_csv() {
+        let dir = tempdir().unwrap();
+        let paths = managed_rel_paths(dir.path()).unwrap();
+        assert!(paths.contains(&"pairing-dismissals.csv".to_string()), "got {paths:?}");
     }
 
     #[test]
