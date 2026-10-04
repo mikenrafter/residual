@@ -335,3 +335,35 @@ describe("mergeImportedItems — unmergeable items", () => {
     expect(result.unmergeable).toEqual([attractorUpdateItem]);
   });
 });
+
+describe("mergeImportedItems — pairings", () => {
+  const ownership = { id: "A-02", name: "Decision Ownership", description: "d", positiveState: "ok", negativeState: "bad" };
+  const basePairing = { id: "AP-01", dimension: "operator reach", northAttractorId: "A-02", southAttractorId: "A-01" };
+
+  test("add pairing stages an added pairing with attractor names resolved to ids", () => {
+    const state = emptyState({ baseAttractors: [baseAttractor, ownership] });
+    const result = mergeImportedItems(state, [
+      item({ kind: "add", type: "pairing", fields: { dimension: "operator reach", north: "Decision Ownership", south: "A-01" } }),
+    ]);
+    expect(result.unmergeable).toEqual([]);
+    expect(result.state.addedPairings).toEqual([
+      { tempId: "NEW-PAIR-1", dimension: "operator reach", northAttractorId: "A-02", southAttractorId: "A-01" },
+    ]);
+  });
+
+  test("update pairing stages field updates by id", () => {
+    const state = emptyState({ baseAttractors: [baseAttractor, ownership], basePairings: [basePairing] });
+    const result = mergeImportedItems(state, [
+      item({ kind: "update", type: "pairing", fields: { id: "AP-01", dimension: "x", south: "Decision Ownership" } }),
+    ]);
+    expect(result.unmergeable).toEqual([]);
+    expect(result.state.updatedPairings).toEqual({ "AP-01": { dimension: "x", southAttractorId: "A-02" } });
+  });
+
+  test("remove pairing stages a removal", () => {
+    const state = emptyState({ basePairings: [basePairing] });
+    const result = mergeImportedItems(state, [item({ kind: "remove", type: "pairing", fields: { id: "AP-01" } })]);
+    expect(result.unmergeable).toEqual([]);
+    expect(result.state.removedPairings).toEqual(["AP-01"]);
+  });
+});

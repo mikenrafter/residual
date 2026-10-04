@@ -7,7 +7,7 @@
 // everything built on top of model.ts in earlier phases. Defense-section
 // data is entirely out of scope here.
 
-import type { PendingState, SnapshotAttractor, SnapshotComponent, SnapshotForce } from "./model";
+import type { PendingState, SnapshotAttractor, SnapshotComponent, SnapshotForce, SnapshotPairing } from "./model";
 
 /** Raw (Rust snake_case) force record, as embedded in the snapshot JSON. */
 export interface RawSnapshotForce {
@@ -50,6 +50,15 @@ export interface RawSnapshotResidue {
   source: "sidecar" | "working";
 }
 
+/** Raw (Rust snake_case) pairing record, as embedded in the snapshot JSON. */
+export interface RawSnapshotPairing {
+  id: string;
+  dimension: string;
+  north_attractor_id: string;
+  south_attractor_id: string;
+  source: "sidecar" | "working";
+}
+
 /** Raw (Rust snake_case) top-level landscape snapshot, as embedded in the page. */
 export interface RawLandscapeSnapshot {
   attractors: RawSnapshotAttractor[];
@@ -57,6 +66,8 @@ export interface RawLandscapeSnapshot {
   purposes: RawSnapshotForce[];
   components: RawSnapshotComponent[];
   residues: RawSnapshotResidue[];
+  /** Absent in snapshots written before pairings existed. */
+  pairings?: RawSnapshotPairing[];
   fission_threshold?: number;
 }
 
@@ -96,6 +107,13 @@ export function snapshotToPendingState(raw: RawLandscapeSnapshot): PendingState 
     architectureSet: c.architecture_set,
   }));
 
+  const basePairings: SnapshotPairing[] = (raw.pairings ?? []).map((p) => ({
+    id: p.id,
+    dimension: p.dimension,
+    northAttractorId: p.north_attractor_id,
+    southAttractorId: p.south_attractor_id,
+  }));
+
   const mappedStressors = raw.stressors.map((s) => mapForce(s, "stressor", raw.residues));
   const mappedPurposes = raw.purposes.map((p) => mapForce(p, "purpose", raw.residues));
 
@@ -117,5 +135,10 @@ export function snapshotToPendingState(raw: RawLandscapeSnapshot): PendingState 
     updatedForces: {},
     updatedPersonas: {},
     updatedTerms: {},
+
+    basePairings,
+    addedPairings: [],
+    updatedPairings: {},
+    removedPairings: [],
   };
 }

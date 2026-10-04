@@ -413,6 +413,21 @@ mod tests {
         );
     }
 
+    /// Pairing staging form plus the client-rendered pole list.
+    #[test]
+    fn html_contains_pairing_form_and_pole_list() {
+        let out = html(false);
+        let form_start = out
+            .find(r#"data-command-generator="pairing""#)
+            .expect("missing staging form for pairing");
+        let form = &out[form_start..];
+        let form = &form[..form.find("</form>").expect("pairing form closes")];
+        for name in ["id", "dimension", "north", "south"] {
+            assert!(form.contains(&format!(r#"name="{name}""#)), "pairing form lacks {name}");
+        }
+        assert!(out.contains("data-pole-list"), "pole list is missing");
+    }
+
     /// The UI is read-only against the ledger: it stages text, it does not write.
     #[test]
     fn html_command_generator_does_not_mutate_the_ledger() {

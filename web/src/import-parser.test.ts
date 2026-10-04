@@ -208,3 +208,25 @@ describe("parseImportText", () => {
     expect(item.fields.outcomes).toBeUndefined();
   });
 });
+
+describe("parseImportText — pairings", () => {
+  test("parses add, update, and remove pairing lines", () => {
+    const result = parseImportText(
+      [
+        'residual add pairing --dimension "operator reach" --north "Decision Ownership" --south "A-16"',
+        'residual update pairing --id "AP-01" --dimension "x"',
+        'residual remove pairing --id "AP-01"',
+      ].join("\n"),
+    );
+    expect(result.errors).toEqual([]);
+    expect(result.items.map((i) => `${i.kind} ${i.type}`)).toEqual(["add pairing", "update pairing", "remove pairing"]);
+    expect(result.items[0]?.fields).toEqual({ dimension: "operator reach", north: "Decision Ownership", south: "A-16" });
+  });
+
+  test("dismiss pairing lines are rejected as CLI-only", () => {
+    const result = parseImportText('residual dismiss pairing --north "A-02" --south "A-03" --reason weak');
+    expect(result.items).toEqual([]);
+    expect(result.errors).toHaveLength(1);
+    expect(result.errors[0]?.message).toContain("CLI");
+  });
+});

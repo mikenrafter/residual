@@ -693,3 +693,122 @@ describe("delegation sanity", () => {
     expect(withAttractor.addedAttractors).toHaveLength(1);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Pairing form + pole list (P-35). Markup contract mirrors src/view/shell.html:
+// `form[data-command-generator="pairing"]` (optional `id` to edit an existing
+// AP-nn pairing; `dimension`, `north`, `south` take attractor names or ids)
+// and a client-rendered `ul[data-pole-list]`, one `li[data-pole-attractor]`
+// per attractor with its pole, plus `button[data-remove-pairing]` per pairing.
+// ---------------------------------------------------------------------------
+
+describe("mountForms — pairings", () => {
+  const DIMENSION = "machine capability relative to the operator";
+  const ownership: SnapshotAttractor = {
+    id: "A-02",
+    name: "Decision Ownership",
+    description: "d",
+    positiveState: "ok",
+    negativeState: "bad",
+  };
+  const basePairing = { id: "AP-01", dimension: DIMENSION, northAttractorId: "A-02", southAttractorId: "A-01" };
+
+  const pairingFormHtml = `
+    <form data-command-generator="pairing">
+      <fieldset>
+        <legend>pairing</legend>
+        <input name="id" type="text" />
+        <input name="dimension" type="text" />
+        <input name="north" type="text" />
+        <input name="south" type="text" />
+        <button type="submit">stage</button>
+      </fieldset>
+    </form>
+    <ul data-pole-list></ul>`;
+
+  function mountWithPairings(state: PendingState) {
+    document.body.innerHTML = fixtureHtml(state) + pairingFormHtml;
+    let current = state;
+    let changes = 0;
+    mountForms(document.body, () => current, (next) => {
+      current = next;
+    }, {
+      onChange: () => {
+        changes += 1;
+      },
+    });
+    return { container: document.body, getState: () => current, changeCount: () => changes };
+  }
+
+  const poleItem = (container: HTMLElement, attractorId: string) =>
+    container.querySelector(`[data-pole-list] [data-pole-attractor="${attractorId}"]`)?.textContent ?? "";
+
+  test("submitting the pairing form stages an add with names resolved to ids", () => {
+    const { container, getState, changeCount } = mountWithPairings(baseState({ baseAttractors: [attractorResilience, ownership] }));
+    const form = container.querySelector('form[data-command-generator="pairing"]')!;
+    setInput(form, "dimension", DIMENSION);
+    setInput(form, "north", "Decision Ownership");
+    setInput(form, "south", "A-01");
+    submit(form);
+    expect(getState().addedPairings).toEqual([
+      { tempId: "NEW-PAIR-1", dimension: DIMENSION, northAttractorId: "A-02", southAttractorId: "A-01" },
+    ]);
+    const textarea = container.querySelector<HTMLTextAreaElement>("#staged-commands")!;
+    expect(textarea.value).toContain(`residual add pairing --dimension "${DIMENSION}" --north "Decision Ownership" --south "resilience"`);
+    expect(changeCount()).toBe(1);
+  });
+
+  test("an existing id stages an update with only the filled fields", () => {
+    const { container, getState } = mountWithPairings(
+      baseState({ baseAttractors: [attractorResilience, ownership], basePairings: [basePairing] }),
+    );
+    const form = container.querySelector('form[data-command-generator="pairing"]')!;
+    setInput(form, "id", "AP-01");
+    setInput(form, "dimension", "operator reach");
+    submit(form);
+    expect(getState().updatedPairings).toEqual({ "AP-01": { dimension: "operator reach" } });
+    expect(getState().addedPairings ?? []).toEqual([]);
+  });
+
+  test("the pole list shows each attractor's pole, or unpaired", () => {
+    const { container } = mountWithPairings(
+      baseState({ baseAttractors: [attractorResilience, ownership], basePairings: [basePairing] }),
+    );
+    expect(poleItem(container, "A-02")).toContain("A-02 Decision Ownership");
+    expect(poleItem(container, "A-02")).toContain(`north · AP-01 · ${DIMENSION}`);
+    expect(poleItem(container, "A-01")).toContain(`south · AP-01 · ${DIMENSION}`);
+  });
+
+  test("the pole list marks unpaired attractors and follows staged pairings", () => {
+    const { container } = mountWithPairings(baseState({ baseAttractors: [attractorResilience, ownership] }));
+    expect(poleItem(container, "A-01")).toContain("unpaired");
+    const form = container.querySelector('form[data-command-generator="pairing"]')!;
+    setInput(form, "dimension", DIMENSION);
+    setInput(form, "north", "A-02");
+    setInput(form, "south", "A-01");
+    submit(form);
+    expect(poleItem(container, "A-02")).toContain(`north · NEW-PAIR-1 · ${DIMENSION}`);
+  });
+
+  test("a remove button stages the pairing's removal and frees both attractors", () => {
+    const { container, getState } = mountWithPairings(
+      baseState({ baseAttractors: [attractorResilience, ownership], basePairings: [basePairing] }),
+    );
+    container.querySelector<HTMLButtonElement>('[data-remove-pairing="AP-01"]')!.click();
+    expect(getState().removedPairings).toEqual(["AP-01"]);
+    expect(poleItem(container, "A-02")).toContain("unpaired");
+    const textarea = container.querySelector<HTMLTextAreaElement>("#staged-commands")!;
+    expect(textarea.value).toContain('residual remove pairing --id "AP-01"');
+  });
+
+  test("clear resets staged pairings and re-renders the pole list", () => {
+    const { container, getState } = mountWithPairings(
+      baseState({ baseAttractors: [attractorResilience, ownership], basePairings: [basePairing] }),
+    );
+    container.querySelector<HTMLButtonElement>('[data-remove-pairing="AP-01"]')!.click();
+    container.querySelector("#clear-staged")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(getState().removedPairings).toEqual([]);
+    expect(getState().basePairings).toEqual([basePairing]);
+    expect(poleItem(container, "A-02")).toContain("north · AP-01");
+  });
+});

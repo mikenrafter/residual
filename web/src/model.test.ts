@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { parseImportText } from "./import-parser";
 import {
   computeStateValidity,
+  effectivePairings,
+  invalidPairingKeys,
   isForceValid,
   orderedEntries,
   toCommandLines,
@@ -10,6 +12,7 @@ import {
   type SnapshotAttractor,
   type SnapshotComponent,
   type SnapshotForce,
+  type SnapshotPairing,
 } from "./model";
 
 const baseAttractor: SnapshotAttractor = {
@@ -483,5 +486,145 @@ describe("toCommandLines", () => {
     expect(item.fields.name).toBe("gateway");
     expect(item.fields.status).toBe("proposed");
     expect(item.fields["architecture-set"]).toBe("iter1");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Pairings (P-35): two attractors at opposite poles of one dimension.
+// ---------------------------------------------------------------------------
+
+describe("pairings", () => {
+  const DIMENSION = "machine capability relative to the operator";
+  const ownership: SnapshotAttractor = {
+    id: "A-02",
+    name: "Decision Ownership",
+    description: "d",
+    positiveState: "ok",
+    negativeState: "bad",
+  };
+  const power: SnapshotAttractor = {
+    id: "A-03",
+    name: "Powerful Model Availability",
+    description: "d",
+    positiveState: "ok",
+    negativeState: "bad",
+  };
+  const basePairing: SnapshotPairing = {
+    id: "AP-01",
+    dimension: DIMENSION,
+    northAttractorId: "A-02",
+    southAttractorId: "A-03",
+  };
+  const pairingState = (overrides: Partial<PendingState> = {}): PendingState =>
+    emptyState({ baseAttractors: [baseAttractor, ownership, power], ...overrides });
+  const lineOf = (state: PendingState, prefix: string) => toCommandLines(state).find((l) => l.line.startsWith(prefix));
+  const indexOf = (state: PendingState, prefix: string) =>
+    toCommandLines(state).findIndex((l) => l.line.startsWith(prefix));
+
+  test("add pairing names both attractors and the dimension", () => {
+    const state = pairingState({
+      addedPairings: [{ tempId: "NEW-PAIR-1", dimension: DIMENSION, northAttractorId: "A-02", southAttractorId: "A-03" }],
+    });
+    expect(lineOf(state, "residual add pairing")).toEqual({
+      line: `residual add pairing --dimension "${DIMENSION}" --north "Decision Ownership" --south "Powerful Model Availability"`,
+      valid: true,
+    });
+  });
+
+  test("pairing add follows attractor adds, so it can name a staged attractor", () => {
+    const state = pairingState({
+      addedAttractors: [
+        { id: "NEW-ATTR-1", name: "Operator Attention", description: "d", positiveState: "ok", negativeState: "bad" },
+      ],
+      addedPairings: [{ tempId: "NEW-PAIR-1", dimension: "focus", northAttractorId: "NEW-ATTR-1", southAttractorId: "A-01" }],
+    });
+    expect(indexOf(state, "residual add attractor")).toBeLessThan(indexOf(state, "residual add pairing"));
+    expect(lineOf(state, "residual add pairing")?.line).toContain('--north "Operator Attention"');
+    expect(lineOf(state, "residual add pairing")?.valid).toBe(true);
+  });
+
+  test("pairing lines precede force lines", () => {
+    const addedForce: AddedForce = { ...baseStressor, id: "", tempId: "NEW-1", shortname: "new-force" };
+    const state = pairingState({
+      baseComponents: [baseComponent],
+      addedForces: [addedForce],
+      addedPairings: [{ tempId: "NEW-PAIR-1", dimension: DIMENSION, northAttractorId: "A-02", southAttractorId: "A-03" }],
+    });
+    expect(indexOf(state, "residual add pairing")).toBeGreaterThanOrEqual(0);
+    expect(indexOf(state, "residual add pairing")).toBeLessThan(indexOf(state, "residual add stressor"));
+  });
+
+  test("update pairing emits only changed fields, poles by attractor name", () => {
+    const state = pairingState({
+      basePairings: [basePairing],
+      updatedPairings: { "AP-01": { dimension: "operator reach", northAttractorId: "A-01" } },
+    });
+    expect(lineOf(state, "residual update pairing")).toEqual({
+      line: `residual update pairing --id "AP-01" --dimension "operator reach" --north "resilience"`,
+      valid: true,
+    });
+  });
+
+  test("remove pairing precedes pairing adds, freeing its attractors", () => {
+    const state = pairingState({
+      basePairings: [basePairing],
+      removedPairings: ["AP-01"],
+      addedPairings: [{ tempId: "NEW-PAIR-1", dimension: "other", northAttractorId: "A-02", southAttractorId: "A-01" }],
+    });
+    expect(lineOf(state, "residual remove pairing")).toEqual({
+      line: `residual remove pairing --id "AP-01"`,
+      valid: true,
+    });
+    expect(indexOf(state, "residual remove pairing")).toBeLessThan(indexOf(state, "residual add pairing"));
+    expect(lineOf(state, "residual add pairing")?.valid).toBe(true);
+  });
+
+  test("effectivePairings applies removals and updates, then appends adds", () => {
+    const state = pairingState({
+      basePairings: [basePairing],
+      updatedPairings: { "AP-01": { dimension: "operator reach" } },
+      addedPairings: [{ tempId: "NEW-PAIR-1", dimension: "x", northAttractorId: "A-01", southAttractorId: "A-04" }],
+    });
+    expect(effectivePairings(state)).toEqual([
+      { key: "AP-01", id: "AP-01", dimension: "operator reach", northAttractorId: "A-02", southAttractorId: "A-03" },
+      { key: "NEW-PAIR-1", id: "", dimension: "x", northAttractorId: "A-01", southAttractorId: "A-04" },
+    ]);
+    expect(effectivePairings(pairingState({ basePairings: [basePairing], removedPairings: ["AP-01"] }))).toEqual([]);
+  });
+
+  test("same attractor at both poles is invalid", () => {
+    const state = pairingState({
+      addedPairings: [{ tempId: "NEW-PAIR-1", dimension: DIMENSION, northAttractorId: "A-02", southAttractorId: "A-02" }],
+    });
+    expect(invalidPairingKeys(state)).toEqual(new Set(["NEW-PAIR-1"]));
+    expect(lineOf(state, "residual add pairing")?.valid).toBe(false);
+  });
+
+  test("an attractor already in a base pairing makes the added pairing invalid", () => {
+    const state = pairingState({
+      basePairings: [basePairing],
+      addedPairings: [{ tempId: "NEW-PAIR-1", dimension: "other", northAttractorId: "A-01", southAttractorId: "A-03" }],
+    });
+    expect(invalidPairingKeys(state)).toEqual(new Set(["NEW-PAIR-1"]));
+  });
+
+  test("of two added pairings sharing an attractor, only the later is invalid", () => {
+    const state = pairingState({
+      addedPairings: [
+        { tempId: "NEW-PAIR-1", dimension: "a", northAttractorId: "A-01", southAttractorId: "A-02" },
+        { tempId: "NEW-PAIR-2", dimension: "b", northAttractorId: "A-03", southAttractorId: "A-02" },
+      ],
+    });
+    expect(invalidPairingKeys(state)).toEqual(new Set(["NEW-PAIR-2"]));
+  });
+
+  test("blank dimension and unknown attractor are invalid", () => {
+    const state = pairingState({
+      addedPairings: [
+        { tempId: "NEW-PAIR-1", dimension: "  ", northAttractorId: "A-01", southAttractorId: "A-02" },
+        { tempId: "NEW-PAIR-2", dimension: "b", northAttractorId: "A-03", southAttractorId: "A-99" },
+      ],
+    });
+    expect(invalidPairingKeys(state)).toEqual(new Set(["NEW-PAIR-1", "NEW-PAIR-2"]));
   });
 });

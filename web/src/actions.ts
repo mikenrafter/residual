@@ -31,7 +31,7 @@
 // - updateForceField accumulates into the same updatedForces[id]/addedForces
 //   entry across repeated calls, only ever touching the one field named.
 
-import type { AddedForce, PendingState, SnapshotAttractor, SnapshotComponent } from "./model";
+import type { AddedForce, AddedPairing, PairingUpdate, PendingState, SnapshotAttractor, SnapshotComponent } from "./model";
 
 /** Returns true if two string arrays contain the same elements, ignoring order. */
 function sameElements(a: readonly string[], b: readonly string[]): boolean {
@@ -194,4 +194,44 @@ export function addAttractorOption(state: PendingState, attractor: SnapshotAttra
     throw new Error(`attractor "${attractor.id}" already exists`);
   }
   return { ...state, addedAttractors: [...state.addedAttractors, attractor] };
+}
+
+/** Stages a new pairing with a `NEW-PAIR-<n>` tempId (max + 1, like addForceRow). */
+export function addPairing(
+  state: PendingState,
+  pairing: Omit<AddedPairing, "tempId">,
+): { state: PendingState; tempId: string } {
+  const added = state.addedPairings ?? [];
+  let max = 0;
+  for (const p of added) {
+    const match = /^NEW-PAIR-(\d+)$/.exec(p.tempId);
+    if (match) max = Math.max(max, Number(match[1]));
+  }
+  const tempId = `NEW-PAIR-${max + 1}`;
+  return { state: { ...state, addedPairings: [...added, { tempId, ...pairing }] }, tempId };
+}
+
+/** Merges `update` into a base pairing's pending update, or edits an added pairing in place. */
+export function updatePairing(state: PendingState, key: string, update: PairingUpdate): PendingState {
+  const added = state.addedPairings ?? [];
+  if (added.some((p) => p.tempId === key)) {
+    return { ...state, addedPairings: added.map((p) => (p.tempId === key ? { ...p, ...update } : p)) };
+  }
+  const updated = state.updatedPairings ?? {};
+  return { ...state, updatedPairings: { ...updated, [key]: { ...updated[key], ...update } } };
+}
+
+/** Stages removal of a base pairing (dropping its pending update), or drops an added pairing. */
+export function removePairing(state: PendingState, key: string): PendingState {
+  const added = state.addedPairings ?? [];
+  if (added.some((p) => p.tempId === key)) {
+    return { ...state, addedPairings: added.filter((p) => p.tempId !== key) };
+  }
+  const { [key]: _dropped, ...updatedPairings } = state.updatedPairings ?? {};
+  const removed = state.removedPairings ?? [];
+  return {
+    ...state,
+    updatedPairings,
+    removedPairings: removed.includes(key) ? removed : [...removed, key],
+  };
 }

@@ -282,3 +282,36 @@ describe("snapshotToPendingState", () => {
     expect(state.updatedTerms).toEqual({});
   });
 });
+
+describe("snapshotToPendingState — pairings", () => {
+  test("maps pairings to camelCase basePairings with empty pending pairing edits", () => {
+    const raw: RawLandscapeSnapshot = {
+      ...emptyRaw,
+      pairings: [
+        {
+          id: "AP-01",
+          dimension: "machine capability relative to the operator",
+          north_attractor_id: "A-22",
+          south_attractor_id: "A-16",
+          source: "sidecar",
+        },
+      ],
+    };
+    const state = snapshotToPendingState(raw);
+    expect(state.basePairings).toEqual([
+      {
+        id: "AP-01",
+        dimension: "machine capability relative to the operator",
+        northAttractorId: "A-22",
+        southAttractorId: "A-16",
+      },
+    ]);
+    expect(state.addedPairings).toEqual([]);
+    expect(state.updatedPairings).toEqual({});
+    expect(state.removedPairings).toEqual([]);
+  });
+
+  test("an older snapshot without pairings yields no base pairings", () => {
+    expect(snapshotToPendingState(emptyRaw).basePairings).toEqual([]);
+  });
+});

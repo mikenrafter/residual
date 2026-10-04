@@ -195,6 +195,26 @@
     ]
   },
   {
+    "subcommand": "add pairing",
+    "flags": [
+      {
+        "name": "dimension",
+        "required": true,
+        "multiple": false
+      },
+      {
+        "name": "north",
+        "required": true,
+        "multiple": false
+      },
+      {
+        "name": "south",
+        "required": true,
+        "multiple": false
+      }
+    ]
+  },
+  {
     "subcommand": "add persona",
     "flags": [
       {
@@ -345,6 +365,16 @@
     ]
   },
   {
+    "subcommand": "remove pairing",
+    "flags": [
+      {
+        "name": "id",
+        "required": true,
+        "multiple": false
+      }
+    ]
+  },
+  {
     "subcommand": "remove purpose",
     "flags": [
       {
@@ -439,6 +469,31 @@
       },
       {
         "name": "status",
+        "required": false,
+        "multiple": false
+      }
+    ]
+  },
+  {
+    "subcommand": "update pairing",
+    "flags": [
+      {
+        "name": "dimension",
+        "required": false,
+        "multiple": false
+      },
+      {
+        "name": "id",
+        "required": true,
+        "multiple": false
+      },
+      {
+        "name": "north",
+        "required": false,
+        "multiple": false
+      },
+      {
+        "name": "south",
         "required": false,
         "multiple": false
       }

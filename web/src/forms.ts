@@ -14,8 +14,16 @@
 // (./model); visibility decisions are delegated to visibleComponents
 // (./render-decisions).
 
-import { addAttractorOption, addComponentColumn, addForceRow, updateForceField } from "./actions";
-import { toCommandLines, type PendingState } from "./model";
+import {
+  addAttractorOption,
+  addComponentColumn,
+  addForceRow,
+  addPairing,
+  removePairing,
+  updateForceField,
+  updatePairing,
+} from "./actions";
+import { effectivePairings, toCommandLines, type PairingUpdate, type PendingState } from "./model";
 import { visibleComponents } from "./render-decisions";
 import { decorateComponentHeader } from "./matrix-visuals";
 
@@ -67,7 +75,43 @@ export function emptyPendingState(base: PendingState): PendingState {
     updatedPersonas: {},
     updatedTerms: {},
     removedForces: {},
+    basePairings: base.basePairings ?? [],
+    addedPairings: [],
+    updatedPairings: {},
+    removedPairings: [],
   };
+}
+
+/**
+ * Re-renders `ul[data-pole-list]`: one `li[data-pole-attractor]` per
+ * attractor reading `<id> <name> — <pole> · <pairing> · <dimension>` (or
+ * `— unpaired`), from the effective pairings so staged edits show at once.
+ * The north attractor's item carries the pairing's `button[data-remove-pairing]`.
+ */
+export function renderPoleList(container: HTMLElement, state: PendingState): void {
+  const list = container.querySelector("[data-pole-list]");
+  if (list === null) return;
+  list.replaceChildren();
+  const pairings = effectivePairings(state);
+  for (const attractor of [...state.baseAttractors, ...state.addedAttractors]) {
+    const li = document.createElement("li");
+    li.setAttribute("data-pole-attractor", attractor.id);
+    const north = pairings.find((p) => p.northAttractorId === attractor.id);
+    const south = pairings.find((p) => p.southAttractorId === attractor.id);
+    const pairing = north ?? south;
+    const pole = pairing === undefined
+      ? "unpaired"
+      : `${north ? "north" : "south"} · ${pairing.key} · ${pairing.dimension}`;
+    li.textContent = `${attractor.id} ${attractor.name} — ${pole}`;
+    if (north !== undefined) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.setAttribute("data-remove-pairing", north.key);
+      button.textContent = "remove";
+      li.append(" ", button);
+    }
+    list.appendChild(li);
+  }
 }
 
 /** Reads a named text input's trimmed-nothing raw value from `form`, defaulting to "" if absent. */
@@ -95,6 +139,7 @@ export function mountForms(
 ): void {
   function regenerate(): void {
     regenerateStagedCommands(container, getState);
+    renderPoleList(container, getState());
   }
 
   function wireForceForm(kind: "stressor" | "purpose"): void {
@@ -154,6 +199,56 @@ export function mountForms(
       });
       setState(next);
       form.reset();
+      regenerate();
+      options?.onChange?.();
+    });
+  }
+
+  /** Attractor id for a typed name or id; unknown text passes through for validation to flag. */
+  function resolveAttractor(state: PendingState, nameOrId: string): string {
+    return [...state.baseAttractors, ...state.addedAttractors].find((a) => a.name === nameOrId || a.id === nameOrId)
+      ?.id ?? nameOrId;
+  }
+
+  function wirePairingForm(): void {
+    const form = container.querySelector<HTMLFormElement>('form[data-command-generator="pairing"]');
+    if (form === null) return;
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const state = getState();
+      const id = readInput(form, "id").trim();
+      const dimension = readInput(form, "dimension");
+      const north = readInput(form, "north");
+      const south = readInput(form, "south");
+      let next: PendingState;
+      if (id !== "" && effectivePairings(state).some((p) => p.key === id)) {
+        const update: PairingUpdate = {};
+        if (dimension !== "") update.dimension = dimension;
+        if (north !== "") update.northAttractorId = resolveAttractor(state, north);
+        if (south !== "") update.southAttractorId = resolveAttractor(state, south);
+        next = updatePairing(state, id, update);
+      } else {
+        next = addPairing(state, {
+          dimension,
+          northAttractorId: resolveAttractor(state, north),
+          southAttractorId: resolveAttractor(state, south),
+        }).state;
+      }
+      setState(next);
+      form.reset();
+      regenerate();
+      options?.onChange?.();
+    });
+  }
+
+  function wirePoleList(): void {
+    container.querySelector("[data-pole-list]")?.addEventListener("click", (event) => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      const button = target.closest("[data-remove-pairing]");
+      const key = button?.getAttribute("data-remove-pairing");
+      if (!key) return;
+      setState(removePairing(getState(), key));
       regenerate();
       options?.onChange?.();
     });
@@ -311,6 +406,8 @@ export function mountForms(
   wireForceForm("stressor");
   wireForceForm("purpose");
   wireAttractorForm();
+  wirePairingForm();
+  wirePoleList();
   wireComponentForm();
   wireVisibilityToggles();
   wireClearButton();

@@ -25,6 +25,12 @@ function snapshotToPendingState(raw) {
     status: c.status,
     architectureSet: c.architecture_set
   }));
+  const basePairings = (raw.pairings ?? []).map((p) => ({
+    id: p.id,
+    dimension: p.dimension,
+    northAttractorId: p.north_attractor_id,
+    southAttractorId: p.south_attractor_id
+  }));
   const mappedStressors = raw.stressors.map((s) => mapForce(s, "stressor", raw.residues));
   const mappedPurposes = raw.purposes.map((p) => mapForce(p, "purpose", raw.residues));
   return {
@@ -42,7 +48,11 @@ function snapshotToPendingState(raw) {
     updatedComponents: {},
     updatedForces: {},
     updatedPersonas: {},
-    updatedTerms: {}
+    updatedTerms: {},
+    basePairings,
+    addedPairings: [],
+    updatedPairings: {},
+    removedPairings: []
   };
 }
 
@@ -169,8 +179,60 @@ function addAttractorOption(state, attractor) {
   }
   return { ...state, addedAttractors: [...state.addedAttractors, attractor] };
 }
+function addPairing(state, pairing) {
+  const added = state.addedPairings ?? [];
+  let max = 0;
+  for (const p of added) {
+    const match = /^NEW-PAIR-(\d+)$/.exec(p.tempId);
+    if (match)
+      max = Math.max(max, Number(match[1]));
+  }
+  const tempId = `NEW-PAIR-${max + 1}`;
+  return { state: { ...state, addedPairings: [...added, { tempId, ...pairing }] }, tempId };
+}
+function updatePairing(state, key, update) {
+  const added = state.addedPairings ?? [];
+  if (added.some((p) => p.tempId === key)) {
+    return { ...state, addedPairings: added.map((p) => p.tempId === key ? { ...p, ...update } : p) };
+  }
+  const updated = state.updatedPairings ?? {};
+  return { ...state, updatedPairings: { ...updated, [key]: { ...updated[key], ...update } } };
+}
+function removePairing(state, key) {
+  const added = state.addedPairings ?? [];
+  if (added.some((p) => p.tempId === key)) {
+    return { ...state, addedPairings: added.filter((p) => p.tempId !== key) };
+  }
+  const { [key]: _dropped, ...updatedPairings } = state.updatedPairings ?? {};
+  const removed = state.removedPairings ?? [];
+  return {
+    ...state,
+    updatedPairings,
+    removedPairings: removed.includes(key) ? removed : [...removed, key]
+  };
+}
 
 // src/model.ts
+function effectivePairings(state) {
+  const removed = new Set(state.removedPairings ?? []);
+  const base = (state.basePairings ?? []).filter((p) => !removed.has(p.id)).map((p) => ({ ...p, ...state.updatedPairings?.[p.id] ?? {}, key: p.id }));
+  const added = (state.addedPairings ?? []).map(({ tempId, ...p }) => ({ ...p, id: "", key: tempId }));
+  return [...base, ...added];
+}
+function invalidPairingKeys(state) {
+  const attractorIds = new Set([...state.baseAttractors, ...state.addedAttractors].map((a) => a.id));
+  const taken = new Set;
+  const invalid = new Set;
+  for (const p of effectivePairings(state)) {
+    const poles = [p.northAttractorId, p.southAttractorId];
+    if (p.dimension.trim() === "" || p.northAttractorId === p.southAttractorId || poles.some((id) => !attractorIds.has(id) || taken.has(id))) {
+      invalid.add(p.key);
+    }
+    for (const id of poles)
+      taken.add(id);
+  }
+  return invalid;
+}
 var REQUIRED_FORCE_FIELDS = [
   "description",
   "attractorId",
@@ -222,6 +284,8 @@ function orderedEntries(state) {
   const adds = [
     ...state.addedComponents.map((c) => ({ bucket: "component", action: "add", key: c.name })),
     ...state.addedAttractors.map((a) => ({ bucket: "attractor", action: "add", key: a.name })),
+    ...(state.removedPairings ?? []).map((id) => ({ bucket: "pairing", action: "remove", key: id })),
+    ...(state.addedPairings ?? []).map((p) => ({ bucket: "pairing", action: "add", key: p.tempId })),
     ...state.addedPersonas.map((p) => ({ bucket: "persona", action: "add", key: p.name })),
     ...state.addedTerms.map((t) => ({ bucket: "term", action: "add", key: t.term })),
     ...state.addedForces.map((f) => ({ bucket: "force", action: "add", key: f.tempId }))
@@ -229,6 +293,7 @@ function orderedEntries(state) {
   const updates = [
     ...Object.keys(state.updatedComponents).map((k) => ({ bucket: "component", action: "update", key: k })),
     ...Object.keys(state.updatedAttractors).map((k) => ({ bucket: "attractor", action: "update", key: k })),
+    ...Object.keys(state.updatedPairings ?? {}).filter((k) => !(state.removedPairings ?? []).includes(k)).map((k) => ({ bucket: "pairing", action: "update", key: k })),
     ...Object.keys(state.updatedPersonas).map((k) => ({ bucket: "persona", action: "update", key: k })),
     ...Object.keys(state.updatedTerms).map((k) => ({ bucket: "term", action: "update", key: k })),
     ...state.addedForces.filter((f) => f.components.length > 0).map((f) => ({ bucket: "force", action: "update", key: f.tempId })),
@@ -253,6 +318,8 @@ function toCommandLines(state) {
   const baseForceById = new Map(state.baseForces.map((f) => [f.id, f]));
   const attractorShortname = (id) => [...state.baseAttractors, ...state.addedAttractors].find((attractor) => attractor.id === id)?.name ?? id;
   const forceIsValid = (key) => !validity.invalidForceIds.has(key);
+  const invalidPairings = invalidPairingKeys(state);
+  const addedPairingByTempId = new Map((state.addedPairings ?? []).map((p) => [p.tempId, p]));
   const renderComponentAdd = (name) => {
     const c = addedComponentByName.get(name);
     const line = [
@@ -298,6 +365,32 @@ function toCommandLines(state) {
     if (update.positiveState !== undefined)
       parts.push(flagText("positive-state", update.positiveState));
     return { line: parts.join(" "), valid: true };
+  };
+  const renderPairingAdd = (tempId) => {
+    const p = addedPairingByTempId.get(tempId);
+    const line = [
+      "residual add pairing",
+      flagText("dimension", p.dimension),
+      flagText("north", attractorShortname(p.northAttractorId)),
+      flagText("south", attractorShortname(p.southAttractorId))
+    ].join(" ");
+    return { line, valid: !invalidPairings.has(tempId) };
+  };
+  const renderPairingUpdate = (id) => {
+    const update = state.updatedPairings[id];
+    const parts = ["residual update pairing", flagText("id", id)];
+    if (update.dimension !== undefined)
+      parts.push(flagText("dimension", update.dimension));
+    if (update.northAttractorId !== undefined)
+      parts.push(flagText("north", attractorShortname(update.northAttractorId)));
+    if (update.southAttractorId !== undefined)
+      parts.push(flagText("south", attractorShortname(update.southAttractorId)));
+    return { line: parts.join(" "), valid: !invalidPairings.has(id) };
+  };
+  const renderPairing = (entry) => {
+    if (entry.action === "remove")
+      return { line: `residual remove pairing ${flagText("id", entry.key)}`, valid: true };
+    return entry.action === "add" ? renderPairingAdd(entry.key) : renderPairingUpdate(entry.key);
   };
   const renderPersonaAdd = (name) => {
     const p = addedPersonaByName.get(name);
@@ -401,6 +494,8 @@ function toCommandLines(state) {
     if (entry.bucket === "attractor") {
       return entry.action === "add" ? renderAttractorAdd(entry.key) : renderAttractorUpdate(entry.key);
     }
+    if (entry.bucket === "pairing")
+      return renderPairing(entry);
     if (entry.bucket === "persona") {
       return entry.action === "add" ? renderPersonaAdd(entry.key) : renderPersonaUpdate(entry.key);
     }
@@ -1184,8 +1279,36 @@ function emptyPendingState(base) {
     updatedForces: {},
     updatedPersonas: {},
     updatedTerms: {},
-    removedForces: {}
+    removedForces: {},
+    basePairings: base.basePairings ?? [],
+    addedPairings: [],
+    updatedPairings: {},
+    removedPairings: []
   };
+}
+function renderPoleList(container, state) {
+  const list = container.querySelector("[data-pole-list]");
+  if (list === null)
+    return;
+  list.replaceChildren();
+  const pairings = effectivePairings(state);
+  for (const attractor of [...state.baseAttractors, ...state.addedAttractors]) {
+    const li = document.createElement("li");
+    li.setAttribute("data-pole-attractor", attractor.id);
+    const north = pairings.find((p) => p.northAttractorId === attractor.id);
+    const south = pairings.find((p) => p.southAttractorId === attractor.id);
+    const pairing = north ?? south;
+    const pole = pairing === undefined ? "unpaired" : `${north ? "north" : "south"} · ${pairing.key} · ${pairing.dimension}`;
+    li.textContent = `${attractor.id} ${attractor.name} — ${pole}`;
+    if (north !== undefined) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.setAttribute("data-remove-pairing", north.key);
+      button.textContent = "remove";
+      li.append(" ", button);
+    }
+    list.appendChild(li);
+  }
 }
 function readInput(form, name) {
   const input = form.querySelector(`[name="${name}"]`);
@@ -1194,6 +1317,7 @@ function readInput(form, name) {
 function mountForms(container, getState, setState, options) {
   function regenerate() {
     regenerateStagedCommands(container, getState);
+    renderPoleList(container, getState());
   }
   function wireForceForm(kind) {
     const form = container.querySelector(`form[data-command-generator="${kind}"]`);
@@ -1251,6 +1375,57 @@ function mountForms(container, getState, setState, options) {
       });
       setState(next);
       form.reset();
+      regenerate();
+      options?.onChange?.();
+    });
+  }
+  function resolveAttractor(state, nameOrId) {
+    return [...state.baseAttractors, ...state.addedAttractors].find((a) => a.name === nameOrId || a.id === nameOrId)?.id ?? nameOrId;
+  }
+  function wirePairingForm() {
+    const form = container.querySelector('form[data-command-generator="pairing"]');
+    if (form === null)
+      return;
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const state = getState();
+      const id = readInput(form, "id").trim();
+      const dimension = readInput(form, "dimension");
+      const north = readInput(form, "north");
+      const south = readInput(form, "south");
+      let next;
+      if (id !== "" && effectivePairings(state).some((p) => p.key === id)) {
+        const update = {};
+        if (dimension !== "")
+          update.dimension = dimension;
+        if (north !== "")
+          update.northAttractorId = resolveAttractor(state, north);
+        if (south !== "")
+          update.southAttractorId = resolveAttractor(state, south);
+        next = updatePairing(state, id, update);
+      } else {
+        next = addPairing(state, {
+          dimension,
+          northAttractorId: resolveAttractor(state, north),
+          southAttractorId: resolveAttractor(state, south)
+        }).state;
+      }
+      setState(next);
+      form.reset();
+      regenerate();
+      options?.onChange?.();
+    });
+  }
+  function wirePoleList() {
+    container.querySelector("[data-pole-list]")?.addEventListener("click", (event) => {
+      const target = event.target;
+      if (!(target instanceof Element))
+        return;
+      const button = target.closest("[data-remove-pairing]");
+      const key = button?.getAttribute("data-remove-pairing");
+      if (!key)
+        return;
+      setState(removePairing(getState(), key));
       regenerate();
       options?.onChange?.();
     });
@@ -1395,6 +1570,8 @@ function mountForms(container, getState, setState, options) {
   wireForceForm("stressor");
   wireForceForm("purpose");
   wireAttractorForm();
+  wirePairingForm();
+  wirePoleList();
   wireComponentForm();
   wireVisibilityToggles();
   wireClearButton();
@@ -1501,13 +1678,42 @@ function applyRemoveForce(state, item) {
   const force = state.baseForces.find((candidate) => candidate.kind === item.type && candidate.shortname === shortname);
   return force === undefined ? state : removeForce(state, force.id);
 }
+function resolveAttractor(state, nameOrId) {
+  return [...state.baseAttractors, ...state.addedAttractors].find((a) => a.name === nameOrId || a.id === nameOrId)?.id ?? nameOrId;
+}
+function applyPairing(state, item) {
+  const { id, dimension, north, south } = item.fields;
+  if (item.kind === "add") {
+    return addPairing(state, {
+      dimension: dimension ?? "",
+      northAttractorId: resolveAttractor(state, north ?? ""),
+      southAttractorId: resolveAttractor(state, south ?? "")
+    }).state;
+  }
+  if (id === undefined)
+    return state;
+  if (item.kind === "remove")
+    return removePairing(state, id);
+  const update = {};
+  if (dimension !== undefined)
+    update.dimension = dimension;
+  if (north !== undefined)
+    update.northAttractorId = resolveAttractor(state, north);
+  if (south !== undefined)
+    update.southAttractorId = resolveAttractor(state, south);
+  return updatePairing(state, id, update);
+}
 function isMergeable(item) {
+  if (item.type === "pairing")
+    return true;
   if (item.kind === "add") {
     return item.type === "stressor" || item.type === "purpose" || item.type === "component" || item.type === "attractor";
   }
   return item.type === "stressor" || item.type === "purpose";
 }
 function applyItem(state, item) {
+  if (item.type === "pairing")
+    return applyPairing(state, item);
   if (item.kind === "add") {
     if (item.type === "stressor" || item.type === "purpose")
       return applyAddForce(state, item.type, item);
@@ -1732,6 +1938,26 @@ var cli_schema_default = [
     ]
   },
   {
+    subcommand: "add pairing",
+    flags: [
+      {
+        name: "dimension",
+        required: true,
+        multiple: false
+      },
+      {
+        name: "north",
+        required: true,
+        multiple: false
+      },
+      {
+        name: "south",
+        required: true,
+        multiple: false
+      }
+    ]
+  },
+  {
     subcommand: "add persona",
     flags: [
       {
@@ -1882,6 +2108,16 @@ var cli_schema_default = [
     ]
   },
   {
+    subcommand: "remove pairing",
+    flags: [
+      {
+        name: "id",
+        required: true,
+        multiple: false
+      }
+    ]
+  },
+  {
     subcommand: "remove purpose",
     flags: [
       {
@@ -1976,6 +2212,31 @@ var cli_schema_default = [
       },
       {
         name: "status",
+        required: false,
+        multiple: false
+      }
+    ]
+  },
+  {
+    subcommand: "update pairing",
+    flags: [
+      {
+        name: "dimension",
+        required: false,
+        multiple: false
+      },
+      {
+        name: "id",
+        required: true,
+        multiple: false
+      },
+      {
+        name: "north",
+        required: false,
+        multiple: false
+      },
+      {
+        name: "south",
         required: false,
         multiple: false
       }
@@ -2197,6 +2458,9 @@ function parseLine(line) {
   const tokens = tokenizeCommandLine(line);
   if (tokens[0] !== "residual") {
     return { message: "not a residual add/update command" };
+  }
+  if (tokens[1] === "dismiss") {
+    return { message: "dismissals are CLI-only; run this line with the residual CLI directly" };
   }
   const typeFirst = tokens[1] === "stressor" || tokens[1] === "purpose";
   const verb = typeFirst ? tokens[2] : tokens[1];

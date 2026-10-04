@@ -89,6 +89,23 @@ export interface SnapshotTerm {
   related?: string;
 }
 
+/**
+ * Two attractors at opposite poles (north, south) of one labeled dimension,
+ * mirroring a pairings.csv row. Poles carry no valence.
+ */
+export interface SnapshotPairing {
+  id: string;
+  dimension: string;
+  northAttractorId: string;
+  southAttractorId: string;
+}
+
+/** A pairing staged this session; the CLI assigns its AP-nn id on `add pairing`. */
+export type AddedPairing = Omit<SnapshotPairing, "id"> & { tempId: string };
+
+/** Partial update to an existing pairing, keyed by real AP-nn id. */
+export type PairingUpdate = Partial<Omit<SnapshotPairing, "id">>;
+
 /** A newly-added force this session, not yet assigned a real force id by the CLI. */
 export type AddedForce = SnapshotForce & { tempId: string };
 
@@ -136,6 +153,49 @@ export interface PendingState {
   updatedTerms: Record<string, TermUpdate>;
   /** Existing force ids staged for removal, keyed by id with their CLI kind. */
   removedForces?: Record<string, "stressor" | "purpose">;
+
+  basePairings?: SnapshotPairing[];
+  addedPairings?: AddedPairing[];
+  /** Keyed by real pairing id (AP-nn). */
+  updatedPairings?: Record<string, PairingUpdate>;
+  /** Existing pairing ids staged for removal. */
+  removedPairings?: string[];
+}
+
+/**
+ * Pairings in effect once pending edits apply: base pairings minus removals,
+ * with updates merged, then added pairings. `key` is the AP-nn id or tempId.
+ */
+export function effectivePairings(state: PendingState): Array<SnapshotPairing & { key: string }> {
+  const removed = new Set(state.removedPairings ?? []);
+  const base = (state.basePairings ?? [])
+    .filter((p) => !removed.has(p.id))
+    .map((p) => ({ ...p, ...(state.updatedPairings?.[p.id] ?? {}), key: p.id }));
+  const added = (state.addedPairings ?? []).map(({ tempId, ...p }) => ({ ...p, id: "", key: tempId }));
+  return [...base, ...added];
+}
+
+/**
+ * Keys (AP-nn id or tempId) of effective pairings that would fail the CLI's
+ * guards: blank dimension, same attractor at both poles, an attractor not in
+ * the state, or an attractor already in an earlier pairing.
+ */
+export function invalidPairingKeys(state: PendingState): Set<string> {
+  const attractorIds = new Set([...state.baseAttractors, ...state.addedAttractors].map((a) => a.id));
+  const taken = new Set<string>();
+  const invalid = new Set<string>();
+  for (const p of effectivePairings(state)) {
+    const poles = [p.northAttractorId, p.southAttractorId];
+    if (
+      p.dimension.trim() === "" ||
+      p.northAttractorId === p.southAttractorId ||
+      poles.some((id) => !attractorIds.has(id) || taken.has(id))
+    ) {
+      invalid.add(p.key);
+    }
+    for (const id of poles) taken.add(id);
+  }
+  return invalid;
 }
 
 /** Required (non-outcomes) field names for a stressor/purpose, per cli-schema.json. */
@@ -150,8 +210,9 @@ export const REQUIRED_FORCE_FIELDS: readonly RequiredForceField[] = [
 
 /** One resolved item in the fixed add/update, component/attractor/persona/term/force emission order. */
 export interface OrderedEntry {
-  bucket: "component" | "attractor" | "persona" | "term" | "force";
-  action: "add" | "update";
+  bucket: "component" | "attractor" | "pairing" | "persona" | "term" | "force";
+  /** "remove" is pairing-only: removals run before pairing adds so a freed attractor can be re-paired. */
+  action: "add" | "update" | "remove";
   /** Real id/name/term/tempId identifying the entry within its bucket. */
   key: string;
 }
@@ -252,6 +313,8 @@ export function orderedEntries(state: PendingState): OrderedEntry[] {
   const adds: OrderedEntry[] = [
     ...state.addedComponents.map((c): OrderedEntry => ({ bucket: "component", action: "add", key: c.name })),
     ...state.addedAttractors.map((a): OrderedEntry => ({ bucket: "attractor", action: "add", key: a.name })),
+    ...(state.removedPairings ?? []).map((id): OrderedEntry => ({ bucket: "pairing", action: "remove", key: id })),
+    ...(state.addedPairings ?? []).map((p): OrderedEntry => ({ bucket: "pairing", action: "add", key: p.tempId })),
     ...state.addedPersonas.map((p): OrderedEntry => ({ bucket: "persona", action: "add", key: p.name })),
     ...state.addedTerms.map((t): OrderedEntry => ({ bucket: "term", action: "add", key: t.term })),
     ...state.addedForces.map((f): OrderedEntry => ({ bucket: "force", action: "add", key: f.tempId })),
@@ -264,6 +327,9 @@ export function orderedEntries(state: PendingState): OrderedEntry[] {
     ...Object.keys(state.updatedAttractors).map(
       (k): OrderedEntry => ({ bucket: "attractor", action: "update", key: k }),
     ),
+    ...Object.keys(state.updatedPairings ?? {})
+      .filter((k) => !(state.removedPairings ?? []).includes(k))
+      .map((k): OrderedEntry => ({ bucket: "pairing", action: "update", key: k })),
     ...Object.keys(state.updatedPersonas).map(
       (k): OrderedEntry => ({ bucket: "persona", action: "update", key: k }),
     ),
@@ -325,6 +391,8 @@ export function toCommandLines(state: PendingState): CommandLine[] {
     [...state.baseAttractors, ...state.addedAttractors].find((attractor) => attractor.id === id)?.name ?? id;
 
   const forceIsValid = (key: string): boolean => !validity.invalidForceIds.has(key);
+  const invalidPairings = invalidPairingKeys(state);
+  const addedPairingByTempId = new Map((state.addedPairings ?? []).map((p) => [p.tempId, p]));
 
   const renderComponentAdd = (name: string): CommandLine => {
     const c = addedComponentByName.get(name)!;
@@ -367,6 +435,31 @@ export function toCommandLines(state: PendingState): CommandLine[] {
     if (update.negativeState !== undefined) parts.push(flagText("negative-state", update.negativeState));
     if (update.positiveState !== undefined) parts.push(flagText("positive-state", update.positiveState));
     return { line: parts.join(" "), valid: true };
+  };
+
+  const renderPairingAdd = (tempId: string): CommandLine => {
+    const p = addedPairingByTempId.get(tempId)!;
+    const line = [
+      "residual add pairing",
+      flagText("dimension", p.dimension),
+      flagText("north", attractorShortname(p.northAttractorId)),
+      flagText("south", attractorShortname(p.southAttractorId)),
+    ].join(" ");
+    return { line, valid: !invalidPairings.has(tempId) };
+  };
+
+  const renderPairingUpdate = (id: string): CommandLine => {
+    const update = state.updatedPairings![id]!;
+    const parts = ["residual update pairing", flagText("id", id)];
+    if (update.dimension !== undefined) parts.push(flagText("dimension", update.dimension));
+    if (update.northAttractorId !== undefined) parts.push(flagText("north", attractorShortname(update.northAttractorId)));
+    if (update.southAttractorId !== undefined) parts.push(flagText("south", attractorShortname(update.southAttractorId)));
+    return { line: parts.join(" "), valid: !invalidPairings.has(id) };
+  };
+
+  const renderPairing = (entry: OrderedEntry): CommandLine => {
+    if (entry.action === "remove") return { line: `residual remove pairing ${flagText("id", entry.key)}`, valid: true };
+    return entry.action === "add" ? renderPairingAdd(entry.key) : renderPairingUpdate(entry.key);
   };
 
   const renderPersonaAdd = (name: string): CommandLine => {
@@ -467,6 +560,7 @@ export function toCommandLines(state: PendingState): CommandLine[] {
     if (entry.bucket === "attractor") {
       return entry.action === "add" ? renderAttractorAdd(entry.key) : renderAttractorUpdate(entry.key);
     }
+    if (entry.bucket === "pairing") return renderPairing(entry);
     if (entry.bucket === "persona") {
       return entry.action === "add" ? renderPersonaAdd(entry.key) : renderPersonaUpdate(entry.key);
     }
