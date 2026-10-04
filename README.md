@@ -129,6 +129,8 @@ residual update attractor A-01 --positive-state "..."
 residual update component my-component --status actual
 residual update term my-term --definition "..."
 residual update persona my-persona --concerns "..."
+residual update pairing --id AP-01 --dimension "..."
+residual remove pairing --id AP-01
 ```
 
 `add`/`update`/`remove` all guard against **concurrent drift**: each records a snapshot hash of `residual/` at the start of a mutating session, and refuses to write if the files changed outside that session (pass `--force` to overwrite after inspecting the diff yourself).
@@ -168,7 +170,12 @@ residual add purpose --description "..." --attractor-shortname A-01 \
   --feature "..." --outcomes "..."
 residual add term --term "..." --definition "..."
 
-residual list stressors / purposes / attractors / terminology / residues / personas / iterations
+# Pair two attractors at opposite poles of one dimension (optional; one pairing per attractor)
+residual add pairing --dimension "..." --north "Attractor Name" --south "Other Attractor"
+# Record a candidate pairing you turned down: weak (not opposite extremes) or slot-taken
+residual dismiss pairing --north "..." --south "..." --reason weak
+
+residual list stressors / purposes / attractors / pairings / terminology / residues / personas / iterations
 ```
 
 Metadata writes require a short-lived authorization when the git sidecar is enabled: `residual write authorize` (default 30 minutes) before your first `add`/`update`/`remove` of a session. This is a deliberate friction point, not a bug — it keeps agents from mutating the ledger outside an intentional working session.
@@ -266,6 +273,7 @@ A small conceptual overlay on top of the theory — deliberately **scale-indepen
 - **Forces** — generalization: a force is a purpose *or* a stressor, carrying a naïve change and checkable **outcomes**
 - **Residue as force × component** — explicit mapping (including a whole-system residue when the surviving answer is not software)
 - **Attractor ± states** — each attractor recorded with a positive state and a negative state, rather than a single valence label
+- **Attractor pairings** — added atop the baseline theory: two attractors placed at opposite poles (north, south) of one labeled **dimension**, e.g. *machine capability relative to the operator*. Pairing is optional, each attractor belongs to at most one pairing, and a pole carries no valence (north is not "better"). When a force lands on a paired attractor, walks ask what pushes toward the opposite pole too, so the ledger does not lean toward whichever extreme feels most salient
 
 ### Added in this project (tooling, from other sources)
 
