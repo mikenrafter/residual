@@ -122,6 +122,63 @@ pub fn validate(pairings: &[Pairing], attractor_ids: &HashSet<String>) -> Vec<Pa
         .collect()
 }
 
+/// Why a candidate pairing was turned down. `SlotTaken` means the pair fit
+/// but one attractor already sat in another pairing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DismissalReason {
+    Weak,
+    SlotTaken,
+}
+
+impl DismissalReason {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            DismissalReason::Weak => "weak",
+            DismissalReason::SlotTaken => "slot-taken",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "weak" => Some(DismissalReason::Weak),
+            "slot-taken" => Some(DismissalReason::SlotTaken),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Dismissal {
+    pub north_attractor_id: String,
+    pub south_attractor_id: String,
+    pub reason: DismissalReason,
+}
+
+/// Slot-taken dismissals at which an attractor is flagged for revisiting the
+/// one-pairing limit.
+pub const REVISIT_SLOT_TAKEN_THRESHOLD: usize = 2;
+
+pub fn slot_taken_count(dismissals: &[Dismissal], attractor_id: &str) -> usize {
+    dismissals
+        .iter()
+        .filter(|d| d.reason == DismissalReason::SlotTaken)
+        .filter(|d| d.north_attractor_id == attractor_id || d.south_attractor_id == attractor_id)
+        .count()
+}
+
+/// Attractor ids with at least `REVISIT_SLOT_TAKEN_THRESHOLD` slot-taken
+/// dismissals, sorted.
+pub fn revisit_candidates(dismissals: &[Dismissal]) -> Vec<String> {
+    let ids: std::collections::BTreeSet<&str> = dismissals
+        .iter()
+        .flat_map(|d| [d.north_attractor_id.as_str(), d.south_attractor_id.as_str()])
+        .collect();
+    ids.into_iter()
+        .filter(|id| slot_taken_count(dismissals, id) >= REVISIT_SLOT_TAKEN_THRESHOLD)
+        .map(str::to_string)
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -209,5 +266,61 @@ mod tests {
     fn pole_of_none_for_unpaired() {
         let pairings = vec![pairing("AP-01", "A-22", "A-16")];
         assert!(pole_of(&pairings, "A-19").is_none());
+    }
+
+    fn dismissal(north: &str, south: &str, reason: DismissalReason) -> Dismissal {
+        Dismissal {
+            north_attractor_id: north.to_string(),
+            south_attractor_id: south.to_string(),
+            reason,
+        }
+    }
+
+    #[test]
+    fn dismissal_reason_parses_weak_and_slot_taken_only() {
+        assert_eq!(DismissalReason::parse("weak"), Some(DismissalReason::Weak));
+        assert_eq!(
+            DismissalReason::parse("slot-taken"),
+            Some(DismissalReason::SlotTaken)
+        );
+        assert_eq!(DismissalReason::parse("bad"), None);
+        assert_eq!(DismissalReason::parse(""), None);
+    }
+
+    #[test]
+    fn slot_taken_count_counts_either_pole() {
+        let dismissals = vec![
+            dismissal("A-16", "A-03", DismissalReason::SlotTaken),
+            dismissal("A-05", "A-16", DismissalReason::SlotTaken),
+            dismissal("A-05", "A-06", DismissalReason::SlotTaken),
+        ];
+        assert_eq!(slot_taken_count(&dismissals, "A-16"), 2);
+        assert_eq!(slot_taken_count(&dismissals, "A-06"), 1);
+    }
+
+    #[test]
+    fn revisit_flags_attractor_with_two_slot_taken() {
+        let dismissals = vec![
+            dismissal("A-16", "A-03", DismissalReason::SlotTaken),
+            dismissal("A-05", "A-16", DismissalReason::SlotTaken),
+        ];
+        assert_eq!(revisit_candidates(&dismissals), vec!["A-16".to_string()]);
+    }
+
+    #[test]
+    fn revisit_skips_one_slot_taken() {
+        let dismissals = vec![dismissal("A-16", "A-03", DismissalReason::SlotTaken)];
+        assert!(revisit_candidates(&dismissals).is_empty());
+    }
+
+    #[test]
+    fn revisit_ignores_weak_dismissals() {
+        let dismissals = vec![
+            dismissal("A-16", "A-03", DismissalReason::Weak),
+            dismissal("A-05", "A-16", DismissalReason::Weak),
+            dismissal("A-16", "A-07", DismissalReason::SlotTaken),
+        ];
+        assert_eq!(slot_taken_count(&dismissals, "A-16"), 1);
+        assert!(revisit_candidates(&dismissals).is_empty());
     }
 }

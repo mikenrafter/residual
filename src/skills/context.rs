@@ -9,6 +9,7 @@ pub fn build(cfg: &Config, skill_name: &str) -> Result<String> {
     let purposes   = crate::storage::purposes::load(&dir).unwrap_or_default();
     let terms      = crate::storage::format::read_lexicon(&dir).unwrap_or_default();
     let personas   = crate::storage::personas::load_all(&dir).unwrap_or_default();
+    let dismissals = crate::storage::pairing_dismissals::load(&dir).unwrap_or_default();
 
     // NKP summary from residues.csv (v4 canonical coupling source).
     let nkp = crate::nkp::matrix::NkpMatrix::build_from_dir(&dir).unwrap_or_else(|_| {
@@ -135,6 +136,7 @@ pub fn build(cfg: &Config, skill_name: &str) -> Result<String> {
             ));
         }
         out.push('\n');
+        out.push_str(&pairing_dismissals_section(&attractors, &dismissals));
     }
 
     if want_stressors {
@@ -196,6 +198,46 @@ pub fn build(cfg: &Config, skill_name: &str) -> Result<String> {
     }
 
     crate::skills::guru::inject_for_skill(skill_name, &out)
+}
+
+/// Dismissed candidate pairings, plus a revisit note for any attractor whose
+/// slot-taken dismissals reach the threshold. Empty when nothing was dismissed.
+fn pairing_dismissals_section(
+    attractors: &[crate::storage::attractors::Attractor],
+    dismissals: &[crate::storage::pairing_dismissals::Dismissal],
+) -> String {
+    use crate::structure::analysis::pairings::{revisit_candidates, slot_taken_count};
+    if dismissals.is_empty() {
+        return String::new();
+    }
+    let label = |id: &str| match attractors.iter().find(|a| a.id == id) {
+        Some(a) => format!("{} {}", a.id, a.name),
+        None => id.to_string(),
+    };
+    let mut out = String::from("## Pairing dismissals\n");
+    out.push_str("| north | south | reason |\n");
+    out.push_str("|---|---|---|\n");
+    for d in dismissals {
+        out.push_str(&format!(
+            "| {} | {} | {} |\n",
+            label(&d.north_attractor_id),
+            label(&d.south_attractor_id),
+            d.reason.as_str()
+        ));
+    }
+    out.push('\n');
+    let revisit = revisit_candidates(dismissals);
+    for id in &revisit {
+        out.push_str(&format!(
+            "> **Revisit:** {} has {} slot-taken dismissals; the one-pairing limit may be hiding a second dimension for it.\n",
+            label(id),
+            slot_taken_count(dismissals, id)
+        ));
+    }
+    if !revisit.is_empty() {
+        out.push('\n');
+    }
+    out
 }
 
 fn defense_summary_section(residual_dir: &std::path::Path) -> Result<String> {

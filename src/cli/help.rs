@@ -10,6 +10,8 @@ complete -c residual -f
 complete -c residual -n '__fish_use_subcommand' -a 'init' -d 'Initialize residual/ directory'
 complete -c residual -n '__fish_use_subcommand' -a 'add' -d 'Add entries'
 complete -c residual -n '__fish_use_subcommand' -a 'remove' -d 'Remove entries'
+complete -c residual -n '__fish_use_subcommand' -a 'dismiss' -d 'Record dismissed candidates'
+complete -c residual -n '__fish_seen_subcommand_from dismiss' -a 'pairing'
 complete -c residual -n '__fish_use_subcommand' -a 'purpose' -d 'Purpose force commands'
 complete -c residual -n '__fish_use_subcommand' -a 'stressor' -d 'Stressor force commands'
 complete -c residual -n '__fish_use_subcommand' -a 'write' -d 'Authorize metadata writes'

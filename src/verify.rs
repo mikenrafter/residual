@@ -252,6 +252,18 @@ pub fn check_links(cfg: &Config) -> Result<Vec<LinkViolation>> {
         });
     }
 
+    for d in crate::storage::pairing_dismissals::load(&dir)? {
+        for id in [&d.north_attractor_id, &d.south_attractor_id] {
+            if !attractor_ids.contains(id) {
+                violations.push(LinkViolation {
+                    source: "pairing-dismissal".to_string(),
+                    id: format!("{}/{}", d.north_attractor_id, d.south_attractor_id),
+                    message: format!("missing attractor '{}'", id),
+                });
+            }
+        }
+    }
+
     Ok(violations)
 }
 
@@ -703,6 +715,24 @@ MS-01,contamination,meta bleed into main,none,operator records meta force wrongl
         let violations = check_links(&cfg).unwrap();
         assert!(
             violations.iter().any(|v| v.source == "pairing" && v.id == "AP-02" && v.message.contains("AP-01")),
+            "got {:?}",
+            violations.iter().map(|v| format!("[{}] {}: {}", v.source, v.id, v.message)).collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn check_links_dismissal_missing_attractor_is_violation() {
+        let dir = tempdir().unwrap();
+        let cfg = cfg_for(dir.path());
+        seed_pairing_attractors(dir.path(), &["A-02"]);
+        std::fs::write(
+            dir.path().join("pairing-dismissals.csv"),
+            "north_attractor_id,south_attractor_id,reason\nA-02,A-99,weak\n",
+        )
+        .unwrap();
+        let violations = check_links(&cfg).unwrap();
+        assert!(
+            violations.iter().any(|v| v.source == "pairing-dismissal" && v.message.contains("A-99")),
             "got {:?}",
             violations.iter().map(|v| format!("[{}] {}: {}", v.source, v.id, v.message)).collect::<Vec<_>>()
         );

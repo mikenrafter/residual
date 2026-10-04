@@ -260,3 +260,164 @@ fn verify_all_fails_on_hand_edited_orphan_pairing() {
     );
     assert!(all.contains("AP-01") && all.contains("A-99"), "got {all}");
 }
+
+// --- Slice 2: operator prompts and dismissals ---
+
+fn stderr_of(out: &Output) -> String {
+    String::from_utf8_lossy(&out.stderr).into_owned()
+}
+
+fn add_force(dir: &TempDir, kind: &str, attractor: &str, shortname: &str) -> Output {
+    let out = run(
+        dir,
+        &[
+            "add",
+            kind,
+            "--description",
+            "d",
+            "--attractor-shortname",
+            attractor,
+            "--naive-change",
+            "n",
+            "--shortname",
+            shortname,
+        ],
+    );
+    assert!(
+        out.status.success(),
+        "add {kind} failed: {}",
+        stderr_of(&out)
+    );
+    out
+}
+
+fn dismiss(dir: &TempDir, north: &str, south: &str, reason: &str) -> String {
+    ok(
+        dir,
+        &[
+            "dismiss", "pairing", "--north", north, "--south", south, "--reason", reason,
+        ],
+    )
+}
+
+fn dismissals_csv(dir: &TempDir) -> String {
+    std::fs::read_to_string(dir.path().join("residual/pairing-dismissals.csv")).unwrap_or_default()
+}
+
+#[test]
+fn add_attractor_notes_it_is_unpaired() {
+    let dir = setup();
+    let out = run(
+        &dir,
+        &[
+            "add",
+            "attractor",
+            "--name",
+            "Operator Attention",
+            "--description",
+            "d",
+            "--positive-state",
+            "ok",
+            "--negative-state",
+            "bad",
+        ],
+    );
+    assert!(out.status.success());
+    let stderr = stderr_of(&out);
+    assert!(stderr.contains("unpaired"), "got {stderr}");
+    assert!(stderr.contains("add pairing"), "got {stderr}");
+}
+
+#[test]
+fn add_stressor_on_paired_attractor_names_opposite_pole_and_dimension() {
+    let dir = setup();
+    add_first_pairing(&dir);
+    let out = add_force(
+        &dir,
+        "stressor",
+        "Powerful Model Availability",
+        "model-leap",
+    );
+    let stderr = stderr_of(&out);
+    assert!(stderr.contains("north"), "got {stderr}");
+    assert!(stderr.contains("A-02 Decision Ownership"), "got {stderr}");
+    assert!(stderr.contains(DIMENSION), "got {stderr}");
+}
+
+#[test]
+fn add_purpose_on_paired_attractor_names_opposite_pole() {
+    let dir = setup();
+    add_first_pairing(&dir);
+    let out = add_force(&dir, "purpose", "Decision Ownership", "operator-decides");
+    let stderr = stderr_of(&out);
+    assert!(stderr.contains("south"), "got {stderr}");
+    assert!(
+        stderr.contains("A-01 Powerful Model Availability"),
+        "got {stderr}"
+    );
+    assert!(stderr.contains(DIMENSION), "got {stderr}");
+}
+
+#[test]
+fn add_stressor_on_unpaired_attractor_has_no_pole_note() {
+    let dir = setup();
+    add_first_pairing(&dir);
+    let out = add_force(&dir, "stressor", "Context Window", "context-overflow");
+    let stderr = stderr_of(&out);
+    assert!(!stderr.contains("pole"), "got {stderr}");
+}
+
+#[test]
+fn dismiss_pairing_records_row() {
+    let dir = setup();
+    let stdout = dismiss(&dir, "Decision Ownership", "A-03", "weak");
+    assert!(stdout.contains("Dismissed"), "got {stdout}");
+    assert!(
+        dismissals_csv(&dir).contains("A-02,A-03,weak"),
+        "got {}",
+        dismissals_csv(&dir)
+    );
+}
+
+#[test]
+fn dismiss_pairing_rejects_unknown_reason() {
+    let dir = setup();
+    let out = run(
+        &dir,
+        &[
+            "dismiss", "pairing", "--north", "A-02", "--south", "A-03", "--reason", "maybe",
+        ],
+    );
+    assert!(!out.status.success());
+    assert!(!dismissals_csv(&dir).contains("maybe"));
+}
+
+#[test]
+fn skill_data_lists_pairing_dismissals() {
+    let dir = setup();
+    dismiss(&dir, "A-02", "A-03", "weak");
+    let stdout = ok(&dir, &["skill", "data", "stressor-walk"]);
+    assert!(stdout.contains("## Pairing dismissals"), "got {stdout}");
+    assert!(stdout.contains("A-02 Decision Ownership"), "got {stdout}");
+    assert!(stdout.contains("weak"), "got {stdout}");
+}
+
+#[test]
+fn skill_data_revisit_note_after_two_slot_taken() {
+    let dir = setup();
+    add_attractor(&dir, "Operator Attention");
+    dismiss(&dir, "A-02", "A-03", "slot-taken");
+    dismiss(&dir, "A-04", "A-02", "slot-taken");
+    let stdout = ok(&dir, &["skill", "data", "stressor-walk"]);
+    assert!(stdout.contains("Revisit"), "got {stdout}");
+    assert!(stdout.contains("A-02 Decision Ownership"), "got {stdout}");
+    assert!(stdout.contains("2 slot-taken"), "got {stdout}");
+}
+
+#[test]
+fn skill_data_no_revisit_note_after_one_slot_taken() {
+    let dir = setup();
+    dismiss(&dir, "A-02", "A-03", "slot-taken");
+    let stdout = ok(&dir, &["skill", "data", "stressor-walk"]);
+    assert!(!stdout.contains("Revisit"), "got {stdout}");
+}

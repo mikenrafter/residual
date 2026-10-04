@@ -1,4 +1,4 @@
-use crate::cli::{AddTarget, ListTarget, RemoveTarget, UpdateTarget};
+use crate::cli::{AddTarget, DismissReasonArg, DismissTarget, ListTarget, RemoveTarget, UpdateTarget};
 use crate::config::Config;
 use crate::structure::analysis::residues::{tag_naive_change_whole_system, Residue};
 use anyhow::Result;
@@ -13,6 +13,7 @@ pub mod format;
 pub mod git_sidecar;
 pub mod integrity;
 pub mod iterations;
+pub mod pairing_dismissals;
 pub mod pairings;
 pub mod personas;
 pub mod purposes;
@@ -170,6 +171,7 @@ fn init_dirs_and_files(dir: &Path) -> Result<()> {
         ("residues.csv", "force"),
         ("components.csv", "name,description,status,architecture_set"),
         (pairings::CSV_NAME, pairings::HEADER),
+        (pairing_dismissals::CSV_NAME, pairing_dismissals::HEADER),
     ];
     for (filename, header) in csvs {
         let path = dir.join(filename);
@@ -209,6 +211,48 @@ pub fn update(cfg: &Config, target: UpdateTarget, force: bool) -> Result<()> {
     update_entry(&dir, target)?;
     session.commit()?;
     git_sidecar::persist_if_sidecar(cfg, &dir)?;
+    Ok(())
+}
+
+pub fn dismiss(cfg: &Config, target: DismissTarget, force: bool) -> Result<()> {
+    write_authorization::require(cfg)?;
+    let dir = metadata_dir_for_mutation(cfg)?;
+    let session = integrity::sessions::begin_mutation(&dir, force)?;
+    dismiss_entry(&dir, target)?;
+    session.commit()?;
+    git_sidecar::persist_if_sidecar(cfg, &dir)?;
+    Ok(())
+}
+
+fn dismiss_entry(dir: &Path, target: DismissTarget) -> Result<()> {
+    match target {
+        DismissTarget::Pairing {
+            north,
+            south,
+            reason,
+        } => {
+            let north_id = resolve_attractor_shortname(dir, &north)?;
+            let south_id = resolve_attractor_shortname(dir, &south)?;
+            let reason = match reason {
+                DismissReasonArg::Weak => pairing_dismissals::DismissalReason::Weak,
+                DismissReasonArg::SlotTaken => pairing_dismissals::DismissalReason::SlotTaken,
+            };
+            pairing_dismissals::append(
+                dir,
+                pairing_dismissals::Dismissal {
+                    north_attractor_id: north_id.clone(),
+                    south_attractor_id: south_id.clone(),
+                    reason,
+                },
+            )?;
+            println!(
+                "Dismissed pairing {} / {} ({})",
+                attractor_label(dir, &north_id)?,
+                attractor_label(dir, &south_id)?,
+                reason.as_str()
+            );
+        }
+    }
     Ok(())
 }
 
@@ -387,6 +431,9 @@ fn add_entry(dir: &Path, target: AddTarget) -> Result<()> {
         } => {
             ensure_new_shortname_available(dir, &shortname)?;
             let attractor_id = resolve_attractor_shortname(dir, &attractor_shortname)?;
+            if let Some(note) = opposite_pole_note(dir, &attractor_id)? {
+                eprintln!("{note}");
+            }
             let naive_change = if whole_system {
                 if notes.is_empty() {
                     anyhow::bail!("--whole-system requires --notes describing the hardware, process, organization, or policy zig");
@@ -475,6 +522,9 @@ fn add_entry(dir: &Path, target: AddTarget) -> Result<()> {
         } => {
             ensure_new_shortname_available(dir, &shortname)?;
             let attractor_id = resolve_attractor_shortname(dir, &attractor_shortname)?;
+            if let Some(note) = opposite_pole_note(dir, &attractor_id)? {
+                eprintln!("{note}");
+            }
             let existing = purposes::load(dir)?;
             let id = purposes::next_id(&existing);
             purposes::append(
@@ -502,13 +552,16 @@ fn add_entry(dir: &Path, target: AddTarget) -> Result<()> {
                 dir,
                 attractors::Attractor {
                     id: id.clone(),
-                    name,
+                    name: name.clone(),
                     description,
                     positive_state,
                     negative_state,
                 },
             )?;
             println!("Added attractor {}", id);
+            eprintln!(
+                "note: {id} {name} is unpaired; when another attractor describes the opposite extreme of one condition, record it with `residual add pairing --dimension … --north … --south …`"
+            );
         }
         AddTarget::Pairing {
             dimension,
@@ -850,19 +903,46 @@ fn pairing_note(dir: &Path, attractor_id: &str) -> Result<Option<String>> {
     let Some(at) = crate::structure::analysis::pairings::pole_of(&all, attractor_id) else {
         return Ok(None);
     };
-    let partner = attractors::load(dir)?
-        .into_iter()
-        .find(|a| a.id == at.partner_id)
-        .map(|a| format!("{} {}", a.id, a.name))
-        .unwrap_or_else(|| at.partner_id.to_string());
     Ok(Some(format!(
         "{} sits at the {} pole of {} ({}), opposite {}",
         attractor_id,
         at.pole.as_str(),
         at.pairing.id,
         at.pairing.dimension,
-        partner
+        attractor_label(dir, at.partner_id)?
     )))
+}
+
+/// Operator prompt when a new force lands on a paired attractor: name the
+/// opposite pole so the walk can look for forces pushing that way too.
+fn opposite_pole_note(dir: &Path, attractor_id: &str) -> Result<Option<String>> {
+    use crate::structure::analysis::pairings::Pole;
+    let all = pairings::load(dir)?;
+    let Some(at) = crate::structure::analysis::pairings::pole_of(&all, attractor_id) else {
+        return Ok(None);
+    };
+    let opposite = match at.pole {
+        Pole::North => Pole::South,
+        Pole::South => Pole::North,
+    };
+    Ok(Some(format!(
+        "note: {} sits at the {} pole of {} ({}); consider whether a force also pushes toward the {} pole, {}",
+        attractor_label(dir, attractor_id)?,
+        at.pole.as_str(),
+        at.pairing.id,
+        at.pairing.dimension,
+        opposite.as_str(),
+        attractor_label(dir, at.partner_id)?
+    )))
+}
+
+/// "A-nn Name" for display; the bare id when the attractor is missing.
+fn attractor_label(dir: &Path, attractor_id: &str) -> Result<String> {
+    Ok(attractors::load(dir)?
+        .into_iter()
+        .find(|a| a.id == attractor_id)
+        .map(|a| format!("{} {}", a.id, a.name))
+        .unwrap_or_else(|| attractor_id.to_string()))
 }
 
 fn truncate_state(s: &str) -> String {
@@ -901,6 +981,14 @@ mod tests {
 
     fn cfg_for(dir: &std::path::Path) -> Config {
         Config::for_test_residual_dir(dir)
+    }
+
+    #[test]
+    fn init_creates_pairing_dismissals_csv_with_header() {
+        let dir = tempdir().unwrap();
+        init_dirs_and_files(dir.path()).unwrap();
+        let text = std::fs::read_to_string(dir.path().join("pairing-dismissals.csv")).unwrap();
+        assert_eq!(text, "north_attractor_id,south_attractor_id,reason\n");
     }
 
     #[test]
