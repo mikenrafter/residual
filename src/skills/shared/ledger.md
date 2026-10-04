@@ -1,0 +1,1 @@
+- **Ledger** — `attractors.csv`, `pairings.csv` (attractor pairings: the dimension plus which attractor sits at the north pole and which at the south; an attractor's pole lives only here), `pairing-dismissals.csv` (turned-down candidate pairings with a reason), `stressors.csv`, `purposes.csv`, `residues.csv`, `components.csv`, `lexicon.csv`, `personas/<name>.md`.

@@ -10,6 +10,7 @@ pub fn build(cfg: &Config, skill_name: &str) -> Result<String> {
     let terms      = crate::storage::format::read_lexicon(&dir).unwrap_or_default();
     let personas   = crate::storage::personas::load_all(&dir).unwrap_or_default();
     let dismissals = crate::storage::pairing_dismissals::load(&dir).unwrap_or_default();
+    let pairings   = crate::storage::pairings::load(&dir).unwrap_or_default();
 
     // NKP summary from residues.csv (v4 canonical coupling source).
     let nkp = crate::nkp::matrix::NkpMatrix::build_from_dir(&dir).unwrap_or_else(|_| {
@@ -127,15 +128,20 @@ pub fn build(cfg: &Config, skill_name: &str) -> Result<String> {
 
     if want_attractors {
         out.push_str("## Attractors\n");
-        out.push_str("| id | name | positive_state | negative_state |\n");
-        out.push_str("|---|---|---|---|\n");
+        out.push_str("| id | name | pole | positive_state | negative_state |\n");
+        out.push_str("|---|---|---|---|---|\n");
         for a in &attractors {
             out.push_str(&format!(
-                "| {} | {} | {} | {} |\n",
-                a.id, a.name, a.positive_state, a.negative_state
+                "| {} | {} | {} | {} | {} |\n",
+                a.id,
+                a.name,
+                pole_cell(&pairings, &a.id),
+                a.positive_state,
+                a.negative_state
             ));
         }
         out.push('\n');
+        out.push_str(&unpaired_attractors_section(&attractors, &pairings));
         out.push_str(&pairing_dismissals_section(&attractors, &dismissals));
     }
 
@@ -198,6 +204,39 @@ pub fn build(cfg: &Config, skill_name: &str) -> Result<String> {
     }
 
     crate::skills::guru::inject_for_skill(skill_name, &out)
+}
+
+/// Pole cell for the attractor table, derived from pairings.csv:
+/// `north · AP-01 · <dimension>`, or `—` when unpaired.
+fn pole_cell(pairings: &[crate::storage::pairings::Pairing], attractor_id: &str) -> String {
+    match crate::structure::analysis::pairings::pole_of(pairings, attractor_id) {
+        Some(at) => format!("{} · {} · {}", at.pole.as_str(), at.pairing.id, at.pairing.dimension),
+        None => "—".to_string(),
+    }
+}
+
+/// Unpaired attractors as pairing candidates. Empty when every attractor is
+/// paired or there are none.
+fn unpaired_attractors_section(
+    attractors: &[crate::storage::attractors::Attractor],
+    pairings: &[crate::storage::pairings::Pairing],
+) -> String {
+    let unpaired: Vec<_> = attractors
+        .iter()
+        .filter(|a| crate::structure::analysis::pairings::pole_of(pairings, &a.id).is_none())
+        .collect();
+    if unpaired.is_empty() {
+        return String::new();
+    }
+    let mut out = String::from(
+        "## Unpaired attractors\n\
+         Candidates for a pairing when another attractor describes the opposite extreme of one condition; pairing is optional.\n",
+    );
+    for a in unpaired {
+        out.push_str(&format!("- {} {}\n", a.id, a.name));
+    }
+    out.push('\n');
+    out
 }
 
 /// Dismissed candidate pairings, plus a revisit note for any attractor whose
@@ -640,5 +679,75 @@ S-01,main-only,Main ledger,,,A-01\n",
             "defense-walk must exclude main-only meta bleed from stressors section, got: {}",
             &out[..out.len().min(500)]
         );
+    }
+
+    fn seed_paired_ledger(dir: &std::path::Path) {
+        for (id, name) in [("A-01", "Powerful Model Availability"), ("A-02", "Decision Ownership"), ("A-03", "Context Window")] {
+            crate::storage::attractors::append(
+                dir,
+                crate::storage::attractors::Attractor::new(id, name, "ok", "bad"),
+            )
+            .unwrap();
+        }
+        crate::storage::pairings::add(dir, "machine capability relative to the operator", "A-02", "A-01").unwrap();
+    }
+
+    #[test]
+    fn attractor_table_shows_pole_from_pairings() {
+        let dir = tempdir().unwrap();
+        let cfg = cfg_for(dir.path());
+        seed_paired_ledger(dir.path());
+        let out = build(&cfg, "stressor-walk").unwrap();
+        assert!(out.contains("| id | name | pole | positive_state | negative_state |"), "got {out}");
+        assert!(
+            out.contains("| A-02 | Decision Ownership | north · AP-01 · machine capability relative to the operator |"),
+            "got {out}"
+        );
+        assert!(
+            out.contains("| A-01 | Powerful Model Availability | south · AP-01 · machine capability relative to the operator |"),
+            "got {out}"
+        );
+        assert!(out.contains("| A-03 | Context Window | — |"), "got {out}");
+        let attractors_csv = std::fs::read_to_string(dir.path().join("attractors.csv")).unwrap();
+        assert!(!attractors_csv.contains("north") && !attractors_csv.contains("AP-01"), "poles live only in pairings.csv");
+    }
+
+    #[test]
+    fn unpaired_attractors_listed_as_candidates() {
+        let dir = tempdir().unwrap();
+        let cfg = cfg_for(dir.path());
+        seed_paired_ledger(dir.path());
+        let out = build(&cfg, "purpose-walk").unwrap();
+        let section = out.split("## Unpaired attractors").nth(1).expect("unpaired section present");
+        let section = section.split("\n## ").next().unwrap_or(section);
+        assert!(section.contains("A-03 Context Window"), "got {section}");
+        assert!(!section.contains("A-01"), "paired attractors not listed: {section}");
+        assert!(section.contains("optional"), "pairing is optional: {section}");
+    }
+
+    #[test]
+    fn unpaired_section_absent_when_all_paired() {
+        let dir = tempdir().unwrap();
+        let cfg = cfg_for(dir.path());
+        for (id, name) in [("A-01", "Powerful Model Availability"), ("A-02", "Decision Ownership")] {
+            crate::storage::attractors::append(
+                dir.path(),
+                crate::storage::attractors::Attractor::new(id, name, "ok", "bad"),
+            )
+            .unwrap();
+        }
+        crate::storage::pairings::add(dir.path(), "machine capability relative to the operator", "A-02", "A-01").unwrap();
+        let out = build(&cfg, "stressor-walk").unwrap();
+        assert!(!out.contains("## Unpaired attractors"), "got {out}");
+    }
+
+    #[test]
+    fn naive_draft_has_no_pole_column_or_unpaired_section() {
+        let dir = tempdir().unwrap();
+        let cfg = cfg_for(dir.path());
+        seed_paired_ledger(dir.path());
+        let out = build(&cfg, "naive-draft").unwrap();
+        assert!(!out.contains("| pole |"));
+        assert!(!out.contains("## Unpaired attractors"));
     }
 }
