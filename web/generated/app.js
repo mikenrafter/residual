@@ -2450,7 +2450,7 @@ function applyFusionFissionHighlighting(container) {
     }
   }
 }
-function mountMatrixView(container, _options) {
+function mountMatrixView(container, options) {
   container.addEventListener("input", (event) => {
     const target = event.target;
     if (!(target instanceof Element))
@@ -2519,7 +2519,7 @@ function mountMatrixView(container, _options) {
   const numForces = container.querySelectorAll("table.matrix tbody tr.force-row").length;
   if (thresholdInput instanceof HTMLInputElement) {
     const max = Math.max(1, numForces);
-    const value = Math.max(1, Math.floor(numForces / 2));
+    const value = Math.min(max, Math.max(1, options?.fissionThreshold ?? max));
     thresholdInput.min = "1";
     thresholdInput.max = String(max);
     thresholdInput.value = String(value);
@@ -6778,7 +6778,7 @@ var container = document.body;
 mountLedgerPanels(container);
 var table = container.querySelector("table.matrix");
 if (table) {
-  const matrixView = mountMatrixView(container);
+  const matrixView = mountMatrixView(container, { fissionThreshold: rawSnapshot.fission_threshold });
   const landscape = mountLandscape(container, getState, d3);
   const onChange = () => {
     regenerateStagedCommands(container, getState);

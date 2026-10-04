@@ -113,6 +113,10 @@ pub struct LandscapeSnapshot {
     pub purposes: Vec<SnapshotForce>,
     pub components: Vec<SnapshotComponent>,
     pub residues: Vec<SnapshotResidue>,
+    /// Fission threshold for the coupled-force count, computed by the analysis
+    /// layer so the web slider starts where `residual matrix fission` does.
+    #[serde(default)]
+    pub fission_threshold: usize,
     /// Omitted entirely (no JSON key) unless the snapshot was loaded with `--defense`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub defense: Option<DefenseSection>,
@@ -165,7 +169,17 @@ pub fn load_landscape_snapshot_from_sources(
         snap.defense = Some(defense_section);
     }
 
+    snap.fission_threshold = coupled_fission_threshold(&snap.residues);
     Ok(snap)
+}
+
+fn coupled_fission_threshold(residues: &[SnapshotResidue]) -> usize {
+    let coupled_forces: std::collections::BTreeSet<&str> = residues
+        .iter()
+        .filter(|r| r.coupled && !r.force_id.is_empty())
+        .map(|r| r.force_id.as_str())
+        .collect();
+    crate::structure::analysis::nkp::fission_threshold(coupled_forces.len())
 }
 
 fn merge_main_ledger(

@@ -55,7 +55,7 @@ mountLedgerPanels(container as HTMLElement);
 const table = container.querySelector<HTMLTableElement>("table.matrix");
 
 if (table) {
-  const matrixView = mountMatrixView(container as HTMLElement);
+  const matrixView = mountMatrixView(container as HTMLElement, { fissionThreshold: rawSnapshot.fission_threshold });
   const landscape = mountLandscape(container as HTMLElement, getState, d3);
 
   const onChange = (): void => {

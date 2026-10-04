@@ -112,7 +112,7 @@ pub fn run(cfg: &Config, op: MatrixOp) -> Result<()> {
         }
         MatrixOp::Fission => {
             let m = matrix::NkpMatrix::build_from_dir(&dir)?;
-            let threshold = (m.force_ids.len() / 2).max(1);
+            let threshold = m.fission_threshold();
             let candidates = m.fission_candidates(threshold);
             if candidates.is_empty() {
                 println!("No fission candidates found (threshold = {}).", threshold);

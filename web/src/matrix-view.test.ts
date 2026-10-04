@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { mountMatrixView } from "./matrix-view";
+import { mountMatrixView, type MatrixViewOptions } from "./matrix-view";
 
 // ---------------------------------------------------------------------------
 // Fixture — a hand-built toolbar + `table.matrix` fixture matching the
@@ -104,7 +104,10 @@ function standardFixture(): FixtureSpec {
   };
 }
 
-function mountFixture(spec: FixtureSpec = standardFixture()): {
+function mountFixture(
+  spec: FixtureSpec = standardFixture(),
+  options: MatrixViewOptions = { fissionThreshold: 2 },
+): {
   container: HTMLElement;
   table: HTMLTableElement;
   handle: ReturnType<typeof mountMatrixView>;
@@ -115,7 +118,7 @@ function mountFixture(spec: FixtureSpec = standardFixture()): {
   const table = container.querySelector("table.matrix");
   if (!(table instanceof HTMLTableElement)) throw new Error("fixture setup failed: table.matrix not found");
 
-  const handle = mountMatrixView(container);
+  const handle = mountMatrixView(container, options);
   return { container, table, handle };
 }
 
@@ -281,7 +284,7 @@ function fissionAttr(el: Element): string | null {
 }
 
 describe("mountMatrixView — threshold auto-initialization", () => {
-  test("for N=4 force rows, threshold input gets min=1, max=4, value=2, and the output text matches", () => {
+  test("for N=4 force rows and a snapshot threshold of 2, threshold input gets min=1, max=4, value=2, and the output text matches", () => {
     const { container } = mountFixture();
     const thresholdInput = container.querySelector("[data-threshold-input]");
     const thresholdValue = container.querySelector("[data-threshold-value]");
@@ -295,7 +298,15 @@ describe("mountMatrixView — threshold auto-initialization", () => {
     expect(thresholdValue.textContent).toBe("2");
   });
 
-  test("for N=3 force rows, value auto-inits to floor(3/2)=1 (min 1 floor)", () => {
+  test("a snapshot threshold above the force-row count clamps to max", () => {
+    const { container } = mountFixture(standardFixture(), { fissionThreshold: 17 });
+    const thresholdInput = container.querySelector("[data-threshold-input]");
+    if (!(thresholdInput instanceof HTMLInputElement)) throw new Error("threshold input not found");
+    expect(thresholdInput.max).toBe("4");
+    expect(thresholdInput.value).toBe("4");
+  });
+
+  test("without a snapshot threshold, value starts at max so nothing is flagged", () => {
     const spec: FixtureSpec = {
       components: ["a"],
       forces: [
@@ -305,12 +316,12 @@ describe("mountMatrixView — threshold auto-initialization", () => {
       ],
       colTotals: { a: 1 },
     };
-    const { container } = mountFixture(spec);
+    const { container } = mountFixture(spec, {});
     const thresholdInput = container.querySelector("[data-threshold-input]");
     if (!(thresholdInput instanceof HTMLInputElement)) throw new Error("threshold input not found");
     expect(thresholdInput.min).toBe("1");
     expect(thresholdInput.max).toBe("3");
-    expect(thresholdInput.value).toBe("1");
+    expect(thresholdInput.value).toBe("3");
   });
 });
 
@@ -337,7 +348,7 @@ describe("mountMatrixView — fusion/fission highlighting", () => {
   test("a component whose footer data-col-total exceeds the current threshold gets data-fission=1; others do not", () => {
     const { container, handle } = mountFixture();
     handle.recomputeFusionFission();
-    // threshold auto-inits to 2; c's col-total is 3 (> 2) -> fission; a,b (2, not > 2) and d (0) are not.
+    // snapshot threshold is 2; c's col-total is 3 (> 2) -> fission; a,b (2, not > 2) and d (0) are not.
     for (const el of Array.from(container.querySelectorAll('[data-component="c"]'))) {
       expect(fissionAttr(el)).toBe("1");
     }
