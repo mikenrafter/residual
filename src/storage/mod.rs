@@ -13,6 +13,7 @@ pub mod format;
 pub mod git_sidecar;
 pub mod integrity;
 pub mod iterations;
+pub mod pairings;
 pub mod personas;
 pub mod purposes;
 pub mod research;
@@ -168,6 +169,7 @@ fn init_dirs_and_files(dir: &Path) -> Result<()> {
         ("lexicon.csv", "term,definition,domain,aliases"),
         ("residues.csv", "force"),
         ("components.csv", "name,description,status,architecture_set"),
+        (pairings::CSV_NAME, pairings::HEADER),
     ];
     for (filename, header) in csvs {
         let path = dir.join(filename);
@@ -277,6 +279,26 @@ fn update_entry(dir: &Path, target: UpdateTarget) -> Result<()> {
         } => {
             attractors::update(dir, &id, name, description, positive_state, negative_state)?;
             println!("Updated attractor {}", id);
+            if let Some(note) = pairing_note(dir, &id)? {
+                println!("{note}");
+            }
+        }
+        UpdateTarget::Pairing {
+            id,
+            dimension,
+            north,
+            south,
+        } => {
+            let north = north
+                .as_deref()
+                .map(|name| resolve_attractor_shortname(dir, name))
+                .transpose()?;
+            let south = south
+                .as_deref()
+                .map(|name| resolve_attractor_shortname(dir, name))
+                .transpose()?;
+            pairings::update(dir, &id, dimension, north, south)?;
+            println!("Updated pairing {}", id);
         }
         UpdateTarget::Component {
             name,
@@ -336,6 +358,10 @@ fn remove_entry(dir: &Path, target: RemoveTarget) -> Result<()> {
             let force_id = resolve_force_shortname(dir, &shortname)?;
             residues::remove_coupling(dir, &force_id, &component_shortname)?;
             println!("Removed residue coupling {} × {}", shortname, component_shortname);
+        }
+        RemoveTarget::Pairing { id } => {
+            pairings::remove(dir, &id)?;
+            println!("Removed pairing {}", id);
         }
         RemoveTarget::Term { term } => {
             if terminology::remove(dir, &term)? {
@@ -483,6 +509,16 @@ fn add_entry(dir: &Path, target: AddTarget) -> Result<()> {
                 },
             )?;
             println!("Added attractor {}", id);
+        }
+        AddTarget::Pairing {
+            dimension,
+            north,
+            south,
+        } => {
+            let north_id = resolve_attractor_shortname(dir, &north)?;
+            let south_id = resolve_attractor_shortname(dir, &south)?;
+            let pairing = pairings::add(dir, &dimension, &north_id, &south_id)?;
+            println!("Added pairing {}", pairing.id);
         }
         AddTarget::Term {
             term,
@@ -664,6 +700,30 @@ pub fn list(cfg: &Config, target: ListTarget) -> Result<()> {
                 }
             }
         }
+        ListTarget::Pairings => {
+            let items = pairings::load(&dir)?;
+            if items.is_empty() {
+                println!("No pairings.");
+            } else {
+                let names: std::collections::HashMap<String, String> = attractors::load(&dir)?
+                    .into_iter()
+                    .map(|a| (a.id, a.name))
+                    .collect();
+                let label = |id: &str| match names.get(id) {
+                    Some(name) => format!("{id} {name}"),
+                    None => id.to_string(),
+                };
+                for p in &items {
+                    println!(
+                        "{}  {}  north: {} · south: {}",
+                        p.id,
+                        p.dimension,
+                        label(&p.north_attractor_id),
+                        label(&p.south_attractor_id)
+                    );
+                }
+            }
+        }
         ListTarget::Terminology => {
             let items = format::read_lexicon(&dir)?;
             if items.is_empty() {
@@ -784,6 +844,27 @@ pub fn list(cfg: &Config, target: ListTarget) -> Result<()> {
     Ok(())
 }
 
+/// Operator-facing line naming where a paired attractor sits, if it is paired.
+fn pairing_note(dir: &Path, attractor_id: &str) -> Result<Option<String>> {
+    let all = pairings::load(dir)?;
+    let Some(at) = crate::structure::analysis::pairings::pole_of(&all, attractor_id) else {
+        return Ok(None);
+    };
+    let partner = attractors::load(dir)?
+        .into_iter()
+        .find(|a| a.id == at.partner_id)
+        .map(|a| format!("{} {}", a.id, a.name))
+        .unwrap_or_else(|| at.partner_id.to_string());
+    Ok(Some(format!(
+        "{} sits at the {} pole of {} ({}), opposite {}",
+        attractor_id,
+        at.pole.as_str(),
+        at.pairing.id,
+        at.pairing.dimension,
+        partner
+    )))
+}
+
 fn truncate_state(s: &str) -> String {
     const MAX: usize = 40;
     if s.chars().count() <= MAX {
@@ -820,6 +901,14 @@ mod tests {
 
     fn cfg_for(dir: &std::path::Path) -> Config {
         Config::for_test_residual_dir(dir)
+    }
+
+    #[test]
+    fn init_creates_pairings_csv_with_header() {
+        let dir = tempdir().unwrap();
+        init_dirs_and_files(dir.path()).unwrap();
+        let text = std::fs::read_to_string(dir.path().join("pairings.csv")).unwrap();
+        assert_eq!(text, "id,dimension,north_attractor_id,south_attractor_id\n");
     }
 
     // @stressor: software-only-zag
