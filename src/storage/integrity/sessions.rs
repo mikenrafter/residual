@@ -10,6 +10,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 const LOCK_NAME: &str = ".session.lock";
 const SNAPSHOT_NAME: &str = ".storage-hashes";
 const DEFAULT_TTL_SECS: u64 = 30;
+const MISSING_DIGEST: &str = "missing";
 
 #[derive(Debug)]
 pub struct SessionLock {
@@ -82,6 +83,7 @@ pub fn managed_rel_paths(residual_dir: &Path) -> Result<Vec<String>> {
         "lexicon.csv".to_string(),
         "residues.csv".to_string(),
         "components.csv".to_string(),
+        "pairings.csv".to_string(),
         "config.toml".to_string(),
         ".walk-review.toml".to_string(),
     ];
@@ -118,7 +120,7 @@ pub fn current_hashes(residual_dir: &Path) -> Result<BTreeMap<String, String>> {
             let bytes = fs::read(&path).with_context(|| format!("read {}", path.display()))?;
             format!("{:016x}", hash_bytes(&bytes))
         } else {
-            "missing".to_string()
+            MISSING_DIGEST.to_string()
         };
         map.insert(rel, digest);
     }
@@ -189,6 +191,8 @@ pub fn detect_drift(residual_dir: &Path) -> Result<DriftReport> {
         match baseline.get(path) {
             Some(prev) if prev != digest => drifted.push(path.clone()),
             Some(_) => {}
+            // Joined the managed list after the snapshot and still absent.
+            None if digest == MISSING_DIGEST => {}
             None => added.push(path.clone()),
         }
     }
@@ -279,6 +283,31 @@ mod tests {
 
         let guard = begin_mutation(&residual, true).unwrap();
         guard.commit().unwrap();
+        assert!(detect_drift(&residual).unwrap().is_clean());
+    }
+
+    #[test]
+    fn managed_rel_paths_includes_pairings_csv() {
+        let dir = tempdir().unwrap();
+        let paths = managed_rel_paths(dir.path()).unwrap();
+        assert!(paths.contains(&"pairings.csv".to_string()), "got {paths:?}");
+    }
+
+    /// A snapshot written before a file joined the managed list must not read
+    /// as drift while that file is still absent on disk.
+    #[test]
+    fn newly_managed_missing_file_is_not_drift() {
+        let dir = tempdir().unwrap();
+        let residual = dir.path().join("residual");
+        fs::create_dir_all(&residual).unwrap();
+        write_snapshot(&residual).unwrap();
+        let snap = fs::read_to_string(snapshot_path(&residual)).unwrap();
+        let older: String = snap
+            .lines()
+            .filter(|l| !l.starts_with("pairings.csv="))
+            .map(|l| format!("{l}\n"))
+            .collect();
+        fs::write(snapshot_path(&residual), older).unwrap();
         assert!(detect_drift(&residual).unwrap().is_clean());
     }
 }

@@ -280,6 +280,9 @@ pub fn migrate_residual_dir(residual_dir: &Path, force: bool) -> Result<MigrateR
         report.attractors = v3_attractors.len();
     }
 
+    // --- pairings.csv — additive; create header-only file when absent ---
+    crate::storage::pairings::ensure_file(residual_dir)?;
+
     session.commit()?;
 
     Ok(report)
@@ -610,6 +613,29 @@ mod tests {
             .to_string();
         assert!(header.contains("positive_state"));
         assert!(!header.contains("valence"));
+    }
+
+    #[test]
+    fn migrate_residual_dir_creates_missing_pairings_csv() {
+        let dir = tempdir().unwrap();
+        let residual = dir.path().join("residual");
+        fs::create_dir_all(&residual).unwrap();
+        fs::write(residual.join("config.toml"), "# residual v3 configuration\nformat_version = \"v4\"\n\n[storage]\n\n[verification]\n").unwrap();
+        migrate_residual_dir(&residual, true).unwrap();
+        let text = fs::read_to_string(residual.join("pairings.csv")).unwrap();
+        assert_eq!(text, "id,dimension,north_attractor_id,south_attractor_id\n");
+    }
+
+    #[test]
+    fn migrate_residual_dir_keeps_existing_pairings_csv() {
+        let dir = tempdir().unwrap();
+        let residual = dir.path().join("residual");
+        fs::create_dir_all(&residual).unwrap();
+        fs::write(residual.join("config.toml"), "# residual v3 configuration\nformat_version = \"v4\"\n\n[storage]\n\n[verification]\n").unwrap();
+        let body = "id,dimension,north_attractor_id,south_attractor_id\nAP-01,operator reach,A-22,A-16\n";
+        fs::write(residual.join("pairings.csv"), body).unwrap();
+        migrate_residual_dir(&residual, true).unwrap();
+        assert_eq!(fs::read_to_string(residual.join("pairings.csv")).unwrap(), body);
     }
 
     #[test]

@@ -243,6 +243,15 @@ pub fn check_links(cfg: &Config) -> Result<Vec<LinkViolation>> {
         }
     }
 
+    let pairings = crate::storage::pairings::load(&dir)?;
+    for v in crate::structure::analysis::pairings::validate(&pairings, &attractor_ids) {
+        violations.push(LinkViolation {
+            source: "pairing".to_string(),
+            id: v.pairing_id,
+            message: v.message,
+        });
+    }
+
     Ok(violations)
 }
 
@@ -648,6 +657,69 @@ MS-01,contamination,meta bleed into main,none,operator records meta force wrongl
         .unwrap();
         let violations = check_links(&cfg).unwrap();
         assert!(violations.iter().any(|v| v.source == "residue" && v.message.contains("S-99")));
+    }
+
+    fn seed_pairing_attractors(dir: &std::path::Path, ids: &[&str]) {
+        for id in ids {
+            attractors::append(
+                dir,
+                crate::structure::analysis::attractors::Attractor::new(*id, format!("Name {id}"), "ok", "bad"),
+            )
+            .unwrap();
+        }
+    }
+
+    fn write_pairings(dir: &std::path::Path, rows: &str) {
+        std::fs::write(
+            dir.join("pairings.csv"),
+            format!("id,dimension,north_attractor_id,south_attractor_id\n{rows}"),
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn check_links_pairing_missing_attractor_is_violation() {
+        let dir = tempdir().unwrap();
+        let cfg = cfg_for(dir.path());
+        seed_pairing_attractors(dir.path(), &["A-22"]);
+        write_pairings(dir.path(), "AP-01,operator reach,A-22,A-99\n");
+        let violations = check_links(&cfg).unwrap();
+        assert!(
+            violations.iter().any(|v| v.source == "pairing" && v.id == "AP-01" && v.message.contains("A-99")),
+            "got {:?}",
+            violations.iter().map(|v| format!("[{}] {}: {}", v.source, v.id, v.message)).collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn check_links_attractor_in_two_pairings_is_violation() {
+        let dir = tempdir().unwrap();
+        let cfg = cfg_for(dir.path());
+        seed_pairing_attractors(dir.path(), &["A-03", "A-16", "A-22"]);
+        write_pairings(
+            dir.path(),
+            "AP-01,operator reach,A-22,A-16\nAP-02,other axis,A-16,A-03\n",
+        );
+        let violations = check_links(&cfg).unwrap();
+        assert!(
+            violations.iter().any(|v| v.source == "pairing" && v.id == "AP-02" && v.message.contains("AP-01")),
+            "got {:?}",
+            violations.iter().map(|v| format!("[{}] {}: {}", v.source, v.id, v.message)).collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn check_links_unpaired_attractors_no_violation() {
+        let dir = tempdir().unwrap();
+        let cfg = cfg_for(dir.path());
+        seed_pairing_attractors(dir.path(), &["A-16", "A-19", "A-22"]);
+        write_pairings(dir.path(), "AP-01,operator reach,A-22,A-16\n");
+        let violations = check_links(&cfg).unwrap();
+        assert!(
+            violations.iter().all(|v| v.source != "pairing"),
+            "pairing is optional; A-19 unpaired must not violate, got {:?}",
+            violations.iter().map(|v| format!("[{}] {}: {}", v.source, v.id, v.message)).collect::<Vec<_>>()
+        );
     }
 
     #[test]

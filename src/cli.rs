@@ -379,6 +379,19 @@ pub enum AddTarget {
         #[arg(long)]
         negative_state: String,
     },
+    /// Pair two attractors at opposite poles of one dimension (pairings.csv).
+    /// Each attractor belongs to at most one pairing; poles carry no valence.
+    Pairing {
+        /// Labeled axis both attractors describe, e.g. "machine capability relative to the operator".
+        #[arg(long)]
+        dimension: String,
+        /// Attractor name (or A-nn id) at the north pole.
+        #[arg(long)]
+        north: String,
+        /// Attractor name (or A-nn id) at the south pole.
+        #[arg(long)]
+        south: String,
+    },
     Term {
         #[arg(long)]
         term: String,
@@ -491,6 +504,11 @@ pub enum RemoveTarget {
         #[arg(long)]
         term: String,
     },
+    /// Remove an attractor pairing by its id (e.g. AP-01).
+    Pairing {
+        #[arg(long)]
+        id: String,
+    },
 }
 
 #[derive(Subcommand)]
@@ -564,6 +582,19 @@ pub enum UpdateTarget {
         #[arg(long)]
         negative_state: Option<String>,
     },
+    /// Update an attractor pairing in place, keyed by its id (e.g. AP-01).
+    Pairing {
+        #[arg(long)]
+        id: String,
+        #[arg(long)]
+        dimension: Option<String>,
+        /// New north-pole attractor name (or A-nn id).
+        #[arg(long)]
+        north: Option<String>,
+        /// New south-pole attractor name (or A-nn id).
+        #[arg(long)]
+        south: Option<String>,
+    },
     /// Update a component in place, keyed by its name.
     Component {
         #[arg(long)]
@@ -604,6 +635,7 @@ pub enum ListTarget {
     Stressors,
     Purposes,
     Attractors,
+    Pairings,
     Terminology,
     Personas,
     Iterations,
