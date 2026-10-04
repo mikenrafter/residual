@@ -1,0 +1,35 @@
+{
+  "cli_version": "0.11.3",
+  "checkpoint_id": "c9371990bfd5",
+  "strategy": "manual-commit",
+  "branch": "view-landscape",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "src/nkp/matrix.rs",
+    "src/nkp/mod.rs",
+    "src/structure/analysis/nkp.rs",
+    "src/view/mod.rs",
+    "src/view/snapshot.rs",
+    "web/generated/app.js",
+    "web/src/main.ts",
+    "web/src/matrix-view.test.ts",
+    "web/src/matrix-view.ts",
+    "web/src/snapshot-bridge.ts"
+  ],
+  "sessions": [
+    {
+      "metadata": "/c9/371990bfd5/0/metadata.json",
+      "transcript": "/c9/371990bfd5/0/full.jsonl",
+      "compact_transcript": "/c9/371990bfd5/0/transcript.jsonl",
+      "content_hash": "/c9/371990bfd5/0/content_hash.txt",
+      "prompt": "/c9/371990bfd5/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 246,
+    "cache_creation_tokens": 164129,
+    "cache_read_tokens": 6722490,
+    "output_tokens": 61398,
+    "api_call_count": 109
+  }
+}
