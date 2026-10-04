@@ -3,9 +3,12 @@ import {
   addAttractorOption,
   addComponentColumn,
   addForceRow,
+  addPairing,
+  removePairing,
   setAddedForceKind,
   toggleComponent,
   updateForceField,
+  updatePairing,
 } from "./actions";
 import type { AddedForce, PendingState, SnapshotAttractor, SnapshotComponent, SnapshotForce } from "./model";
 
@@ -345,5 +348,51 @@ describe("setAddedForceKind", () => {
     const next = setAddedForceKind(state, baseStressor.id, "purpose");
 
     expect(next).toEqual(state);
+  });
+});
+
+describe("pairing actions", () => {
+  const pairing = { dimension: "machine capability relative to the operator", northAttractorId: "A-02", southAttractorId: "A-03" };
+  const basePairing = { id: "AP-01", ...pairing };
+
+  test("addPairing assigns NEW-PAIR-<max+1> tempIds without mutating input", () => {
+    const state = emptyState();
+    const first = addPairing(state, pairing);
+    expect(first.tempId).toBe("NEW-PAIR-1");
+    const second = addPairing(first.state, { ...pairing, northAttractorId: "A-04", southAttractorId: "A-05" });
+    expect(second.tempId).toBe("NEW-PAIR-2");
+    expect(second.state.addedPairings).toEqual([
+      { tempId: "NEW-PAIR-1", ...pairing },
+      { tempId: "NEW-PAIR-2", ...pairing, northAttractorId: "A-04", southAttractorId: "A-05" },
+    ]);
+    expect(state.addedPairings ?? []).toEqual([]);
+  });
+
+  test("updatePairing accumulates into a base pairing's pending update", () => {
+    const state = emptyState({ basePairings: [basePairing] });
+    const once = updatePairing(state, "AP-01", { dimension: "operator reach" });
+    const twice = updatePairing(once, "AP-01", { southAttractorId: "A-01" });
+    expect(twice.updatedPairings).toEqual({ "AP-01": { dimension: "operator reach", southAttractorId: "A-01" } });
+  });
+
+  test("updatePairing edits an added pairing in place", () => {
+    const { state, tempId } = addPairing(emptyState(), pairing);
+    const next = updatePairing(state, tempId, { dimension: "operator reach" });
+    expect(next.addedPairings).toEqual([{ tempId, ...pairing, dimension: "operator reach" }]);
+    expect(next.updatedPairings ?? {}).toEqual({});
+  });
+
+  test("removePairing stages a base removal and drops its pending update", () => {
+    const state = emptyState({ basePairings: [basePairing], updatedPairings: { "AP-01": { dimension: "x" } } });
+    const next = removePairing(state, "AP-01");
+    expect(next.removedPairings).toEqual(["AP-01"]);
+    expect(next.updatedPairings).toEqual({});
+  });
+
+  test("removePairing drops an added pairing outright", () => {
+    const { state, tempId } = addPairing(emptyState(), pairing);
+    const next = removePairing(state, tempId);
+    expect(next.addedPairings).toEqual([]);
+    expect(next.removedPairings ?? []).toEqual([]);
   });
 });

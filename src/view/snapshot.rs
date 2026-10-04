@@ -62,6 +62,16 @@ pub struct SnapshotAttractor {
     pub source: RecordSource,
 }
 
+/// One pairings.csv row: two attractors at opposite poles of a dimension.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SnapshotPairing {
+    pub id: String,
+    pub dimension: String,
+    pub north_attractor_id: String,
+    pub south_attractor_id: String,
+    pub source: RecordSource,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SnapshotComponent {
     pub name: String,
@@ -113,6 +123,9 @@ pub struct LandscapeSnapshot {
     pub purposes: Vec<SnapshotForce>,
     pub components: Vec<SnapshotComponent>,
     pub residues: Vec<SnapshotResidue>,
+    /// Attractor pairings; absent in snapshots written before pairings existed.
+    #[serde(default)]
+    pub pairings: Vec<SnapshotPairing>,
     /// Fission threshold for the coupled-force count, computed by the analysis
     /// layer so the web slider starts where `residual matrix fission` does.
     #[serde(default)]
@@ -234,6 +247,17 @@ fn merge_main_ledger(
             description: c.description,
             status: c.status,
             architecture_set: c.architecture_set,
+            source,
+        });
+    }
+
+    for p in crate::storage::pairings::load(dir)? {
+        let id = p.id.clone();
+        upsert(&mut snap.pairings, |x| x.id == id, SnapshotPairing {
+            id: p.id,
+            dimension: p.dimension,
+            north_attractor_id: p.north_attractor_id,
+            south_attractor_id: p.south_attractor_id,
             source,
         });
     }
@@ -374,6 +398,48 @@ mod tests {
             sidecar_dir: Some(sidecar.to_path_buf()),
             working_dir: working.map(Path::to_path_buf),
         }
+    }
+
+    #[test]
+    fn snapshot_loads_pairings() {
+        let dir = tempdir().unwrap();
+        let ledger = dir.path().join("residual");
+        seed_main_ledger(&ledger);
+        std::fs::write(
+            ledger.join("pairings.csv"),
+            "id,dimension,north_attractor_id,south_attractor_id\n\
+AP-01,\"capability, relative to the operator\",A-02,A-01\n",
+        )
+        .unwrap();
+        let snap = load_landscape_snapshot_from_dir(&ledger, false).unwrap();
+        assert_eq!(
+            snap.pairings,
+            vec![SnapshotPairing {
+                id: "AP-01".into(),
+                dimension: "capability, relative to the operator".into(),
+                north_attractor_id: "A-02".into(),
+                south_attractor_id: "A-01".into(),
+                source: RecordSource::Sidecar,
+            }]
+        );
+    }
+
+    #[test]
+    fn snapshot_without_pairings_file_has_no_pairings() {
+        let dir = tempdir().unwrap();
+        let ledger = dir.path().join("residual");
+        seed_main_ledger(&ledger);
+        let snap = load_landscape_snapshot_from_dir(&ledger, false).unwrap();
+        assert!(snap.pairings.is_empty());
+    }
+
+    #[test]
+    fn snapshot_json_without_pairings_key_deserializes() {
+        let snap: LandscapeSnapshot = serde_json::from_str(
+            r#"{"attractors":[],"stressors":[],"purposes":[],"components":[],"residues":[]}"#,
+        )
+        .unwrap();
+        assert!(snap.pairings.is_empty());
     }
 
     /// Core read model: main ledger CSVs land in the snapshot with filterable fields.

@@ -52,8 +52,18 @@
 //   identically here rather than modifying forms.ts (out of scope per the
 //   task's file-immutability list).
 
-import { addAttractorOption, addComponentColumn, addForceRow, removeForce, toggleComponent, updateForceField } from "./actions";
-import type { PendingState } from "./model";
+import {
+  addAttractorOption,
+  addComponentColumn,
+  addForceRow,
+  addPairing,
+  removeForce,
+  removePairing,
+  toggleComponent,
+  updateForceField,
+  updatePairing,
+} from "./actions";
+import type { PairingUpdate, PendingState } from "./model";
 import type { PendingItem } from "./import-parser";
 
 /** Result of merging a batch of parsed PendingItems into a PendingState. */
@@ -179,8 +189,34 @@ function applyRemoveForce(state: PendingState, item: PendingItem): PendingState 
   return force === undefined ? state : removeForce(state, force.id);
 }
 
+/** Resolves an attractor name or id to its id, leaving unknown text as-is for validation to flag. */
+function resolveAttractor(state: PendingState, nameOrId: string): string {
+  return [...state.baseAttractors, ...state.addedAttractors].find((a) => a.name === nameOrId || a.id === nameOrId)?.id
+    ?? nameOrId;
+}
+
+/** Applies an add/update/remove pairing item. */
+function applyPairing(state: PendingState, item: PendingItem): PendingState {
+  const { id, dimension, north, south } = item.fields;
+  if (item.kind === "add") {
+    return addPairing(state, {
+      dimension: dimension ?? "",
+      northAttractorId: resolveAttractor(state, north ?? ""),
+      southAttractorId: resolveAttractor(state, south ?? ""),
+    }).state;
+  }
+  if (id === undefined) return state;
+  if (item.kind === "remove") return removePairing(state, id);
+  const update: PairingUpdate = {};
+  if (dimension !== undefined) update.dimension = dimension;
+  if (north !== undefined) update.northAttractorId = resolveAttractor(state, north);
+  if (south !== undefined) update.southAttractorId = resolveAttractor(state, south);
+  return updatePairing(state, id, update);
+}
+
 /** Whether this PendingItem has reducer support to actually apply. */
 function isMergeable(item: PendingItem): boolean {
+  if (item.type === "pairing") return true;
   if (item.kind === "add") {
     return item.type === "stressor" || item.type === "purpose" || item.type === "component" || item.type === "attractor";
   }
@@ -189,6 +225,7 @@ function isMergeable(item: PendingItem): boolean {
 
 /** Applies a single mergeable PendingItem onto state, dispatching by kind/type. */
 function applyItem(state: PendingState, item: PendingItem): PendingState {
+  if (item.type === "pairing") return applyPairing(state, item);
   if (item.kind === "add") {
     if (item.type === "stressor" || item.type === "purpose") return applyAddForce(state, item.type, item);
     if (item.type === "component") return applyAddComponent(state, item);

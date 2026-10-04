@@ -183,6 +183,9 @@ function parseLine(
   if (tokens[0] !== "residual") {
     return { message: "not a residual add/update command" };
   }
+  if (tokens[1] === "dismiss") {
+    return { message: "dismissals are CLI-only; run this line with the residual CLI directly" };
+  }
 
   const typeFirst = tokens[1] === "stressor" || tokens[1] === "purpose";
   const verb = typeFirst ? tokens[2] : tokens[1];

@@ -218,3 +218,18 @@ describe("mountExportScript", () => {
     expect(() => mountExportScript(emptyContainer, () => emptyState())).not.toThrow();
   });
 });
+
+describe("buildBashScript — pairings", () => {
+  test("includes staged pairing lines", () => {
+    const state = emptyState({
+      baseAttractors: [
+        baseAttractor,
+        { id: "A-02", name: "Decision Ownership", description: "d", positiveState: "ok", negativeState: "bad" },
+      ],
+      addedPairings: [{ tempId: "NEW-PAIR-1", dimension: "operator reach", northAttractorId: "A-02", southAttractorId: "A-01" }],
+    });
+    expect(buildBashScript(state)).toContain(
+      `residual add pairing --dimension "operator reach" --north "Decision Ownership" --south "${baseAttractor.name}"`,
+    );
+  });
+});
