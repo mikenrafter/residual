@@ -269,6 +269,7 @@ MP-01,defense-efficacy,Defense purpose,capture meta forces,operator records defe
                 notes: String::new(),
                 source: RecordSource::Sidecar,
             }],
+            fission_threshold: 4,
             defense: None,
         }
     }

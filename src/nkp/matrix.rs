@@ -160,6 +160,11 @@ impl NkpMatrix {
         pairs
     }
 
+    /// Fission threshold for this matrix's force count.
+    pub fn fission_threshold(&self) -> usize {
+        crate::structure::analysis::nkp::fission_threshold(self.force_ids.len())
+    }
+
     pub fn fission_candidates(&self, threshold: usize) -> Vec<String> {
         let col_totals = self.col_totals();
         self.components
@@ -178,7 +183,7 @@ impl NkpMatrix {
         }
         let col_totals = self.col_totals();
         let fusions = self.fusion_candidates();
-        let threshold = (self.force_ids.len() / 2).max(1);
+        let threshold = self.fission_threshold();
         let fission: HashSet<String> = self.fission_candidates(threshold).into_iter().collect();
 
         let mut parent: HashMap<String, String> = self
@@ -263,7 +268,7 @@ impl NkpMatrix {
         // Fusion / fission annotation separators (always shown when present).
         let _ = sort_by; // fusion-fission already reordered columns before emit
         let fusions = self.fusion_candidates();
-        let threshold = (self.force_ids.len() / 2).max(1);
+        let threshold = self.fission_threshold();
         let fissions = self.fission_candidates(threshold);
         if !fusions.is_empty() || !fissions.is_empty() {
             plan.push(EmitRow::Separator("── fusion / fission ──".into()));

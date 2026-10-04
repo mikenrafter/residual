@@ -19,15 +19,17 @@
 // use).
 //
 // Threshold slider auto-initialization (min/max/value) happens once, at
-// mount time, based on the number of `tr.force-row` present then — matching
-// the original inline script's on-load behavior. It is intentionally not
-// re-derived by `recomputeFusionFission()`.
+// mount time: max is the number of `tr.force-row` present then, and the
+// starting value is the analysis layer's fission threshold carried in the
+// snapshot (see `fission_threshold` in src/structure/analysis/nkp.rs). It is
+// intentionally not re-derived by `recomputeFusionFission()`.
 
-/** Options controlling mountMatrixView(); currently there are none, but the
- * shape is kept for parity with MountOptions/MountFormsOptions in the sibling
- * modules and to leave room for a future `onChange`-style hook. */
+/** Options controlling mountMatrixView(). `fissionThreshold` is the
+ * snapshot's analysis-layer threshold; without it the slider starts at its
+ * max (no fission flags) rather than guessing a formula. */
 export interface MatrixViewOptions {
   onChange?: () => void;
+  fissionThreshold?: number;
 }
 
 /** Returned by mountMatrixView() so a caller can force a fusion/fission
@@ -138,7 +140,7 @@ function applyFusionFissionHighlighting(container: HTMLElement): void {
   }
 }
 
-export function mountMatrixView(container: HTMLElement, _options?: MatrixViewOptions): MatrixViewHandle {
+export function mountMatrixView(container: HTMLElement, options?: MatrixViewOptions): MatrixViewHandle {
   // --- Filter -----------------------------------------------------------
   container.addEventListener("input", (event) => {
     const target = event.target;
@@ -211,7 +213,7 @@ export function mountMatrixView(container: HTMLElement, _options?: MatrixViewOpt
   const numForces = container.querySelectorAll("table.matrix tbody tr.force-row").length;
   if (thresholdInput instanceof HTMLInputElement) {
     const max = Math.max(1, numForces);
-    const value = Math.max(1, Math.floor(numForces / 2));
+    const value = Math.min(max, Math.max(1, options?.fissionThreshold ?? max));
     thresholdInput.min = "1";
     thresholdInput.max = String(max);
     thresholdInput.value = String(value);

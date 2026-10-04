@@ -57,6 +57,7 @@ export interface RawLandscapeSnapshot {
   purposes: RawSnapshotForce[];
   components: RawSnapshotComponent[];
   residues: RawSnapshotResidue[];
+  fission_threshold?: number;
 }
 
 /**
