@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used)] // helpers outside #[test] fns are not covered by clippy.toml
 //! P-35 attractor-pairing — pairings.csv through the CLI: add, list, update,
 //! remove, guards, and verify integrity.
 

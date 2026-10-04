@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used)] // helpers outside #[test] fns are not covered by clippy.toml
 use std::process::Command;
 use tempfile::TempDir;
 
