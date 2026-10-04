@@ -9,6 +9,7 @@ pub mod installer;
 pub mod personas;
 pub mod phases;
 pub mod research;
+pub mod shared;
 
 pub const SKILLS: &[(&str, &str, u32)] = &[
     ("framework",       include_str!("definitions/framework/SKILL.md"),       0),
@@ -28,13 +29,18 @@ pub fn find(name: &str) -> Option<(&'static str, u32)> {
         .map(|(_, content, version)| (*content, *version))
 }
 
+/// Skill body as served by `skill show`, with shared fragments expanded.
+pub fn rendered(name: &str) -> Option<String> {
+    find(name).map(|(content, _)| shared::render(content))
+}
+
 pub fn show(name: &str, version_only: bool) -> Result<()> {
-    let (content, version) = find(name)
+    let (_, version) = find(name)
         .with_context(|| format!("skill '{}' not found", name))?;
     if version_only {
         println!("{}", version);
     } else {
-        print!("{}", content);
+        print!("{}", rendered(name).unwrap_or_default());
     }
     Ok(())
 }
@@ -102,7 +108,7 @@ pub(crate) fn list_all_text() -> String {
     ));
     out.push_str(&format!("{}\n", "-".repeat(58)));
     for (name, content, version) in SKILLS {
-        let tokens = estimate_tokens(content);
+        let tokens = estimate_tokens(&shared::render(content));
         let guru = guru::token_estimate_for_skill(name);
         if guru > 0 {
             out.push_str(&format!(
@@ -260,6 +266,59 @@ mod tests {
                 content.to_lowercase().contains("whole-system"),
                 "{name} skill content should remind whole-system-residue"
             );
+        }
+    }
+
+    const LEDGER_SKILLS: &[&str] =
+        &["atam", "fmea", "integrate", "naive-draft", "purpose-walk", "stressor-walk"];
+
+    #[test]
+    fn no_skill_hardcodes_ledger_line() {
+        for (name, content, _) in SKILLS {
+            assert!(
+                !content.contains("- **Ledger** —"),
+                "{name} SKILL.md must use {} instead of its own ledger line",
+                shared::LEDGER_MARKER
+            );
+        }
+    }
+
+    #[test]
+    fn skills_sharing_ledger_render_shared_fragment() {
+        for name in LEDGER_SKILLS {
+            let out = rendered(name).expect("skill exists");
+            assert!(out.contains(shared::LEDGER.trim_end()), "{name} must render the shared ledger");
+            assert!(!out.contains("{{shared:"), "{name} left a marker unexpanded");
+        }
+    }
+
+    #[test]
+    fn skill_versions_bumped_for_pairings() {
+        let expected = [
+            ("atam", 4),
+            ("fmea", 4),
+            ("integrate", 4),
+            ("naive-draft", 4),
+            ("stressor-walk", 6),
+            ("purpose-walk", 5),
+        ];
+        for (name, version) in expected {
+            let (content, _) = find(name).expect("skill exists");
+            assert_eq!(
+                install::parse_version_from_front_matter(content),
+                Some(version),
+                "{name} version"
+            );
+        }
+    }
+
+    #[test]
+    fn walks_prompt_for_opposite_pole() {
+        for name in ["stressor-walk", "purpose-walk"] {
+            let out = rendered(name).expect("skill exists");
+            assert!(out.contains("opposite pole"), "{name} must prompt for the opposite pole");
+            assert!(out.contains("residual add pairing"), "{name} must name add pairing");
+            assert!(out.contains("residual dismiss pairing"), "{name} must name dismiss pairing");
         }
     }
 }

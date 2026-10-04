@@ -1,6 +1,6 @@
 ---
 name: stressor-walk
-version: 5
+version: 6
 description: Socratically discovers stressors and attractors by simulating the business environment, without probabilities.
 ---
 
@@ -15,7 +15,7 @@ Socratically discover stressors and attractors by simulating the business enviro
 - **Stressor** — a force that pushes the system from positive to negative attractor. Coherence matters, not likelihood. No probability required.
 - **Purpose** — a behavioral contract that must hold for the attractor to stay positive. Uses terms from the project lexicon in its outcomes.
 - **Component** — a fully-qualified name in `components.csv`. Forces do not list components. Coupling is recorded only in `residues.csv` (the NKP matrix) via `residual add residue --shortname … --component-shortname …`. `residual matrix show` reads the matrix.
-- **Ledger** — `attractors.csv`, `stressors.csv`, `purposes.csv`, `residues.csv`, `components.csv`, `lexicon.csv`, `personas/<name>.md`.
+{{shared:ledger}}
 
 ## Interaction Pattern
 This skill is Socratic.
@@ -52,6 +52,7 @@ This provides current personas, attractors, and the naïve architecture.
 - `residual add term --term "..." --definition "..."`
 - `residual add persona --name "..." --role "..." --concerns "..."`
 - `residual matrix show` — periodically check for emerging coupling patterns
+- When a stressor lands on a paired attractor (skill data shows its pole), ask what pushes toward the opposite pole of that dimension as well. For an unpaired attractor, suggest a partner only when another attractor describes the opposite extreme of one condition; propose `residual add pairing --dimension "..." --north "..." --south "..."` with the dimension and why, or record a turned-down candidate with `residual dismiss pairing --north "..." --south "..." --reason weak|slot-taken`.
 
 ## Version Check
 Run `residual skill check-install stressor-walk --agent <your-agent>` before starting.

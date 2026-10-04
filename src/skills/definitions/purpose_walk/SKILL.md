@@ -1,6 +1,6 @@
 ---
 name: purpose-walk
-version: 4
+version: 5
 description: Socratically defines the project's purposes until each has feature-level precision and a verifiable outcome.
 ---
 
@@ -15,7 +15,7 @@ Socratically define the project's purposes until every purpose has feature-level
 - **Stressor** — a force that pushes the system from positive to negative attractor. Coherence matters, not likelihood. No probability required.
 - **Purpose** — a behavioral contract that must hold for the attractor to stay positive. Uses terms from the project lexicon in its outcomes.
 - **Component** — a fully-qualified name in `components.csv`. Forces do not list components. Coupling is recorded only in `residues.csv` (the NKP matrix) via `residual add residue --shortname … --component-shortname …`. `residual matrix show` reads the matrix.
-- **Ledger** — `attractors.csv`, `stressors.csv`, `purposes.csv`, `residues.csv`, `components.csv`, `lexicon.csv`, `personas/<name>.md`.
+{{shared:ledger}}
 
 ## Interaction Pattern
 This skill is Socratic.
@@ -41,6 +41,7 @@ Run: `residual skill data purpose-walk`
 - `residual add term --term "..." --definition "..."` — propose new terms as they emerge; confirm with the user before adding.
 - `residual add attractor --name "..." --positive-state "..." --negative-state "..." --description "..."` — propose attractors; wait for confirmation.
 - `residual list purposes` — share the current list with the user periodically to check for gaps or overlaps.
+- When a purpose lands on a paired attractor (skill data shows its pole), ask what pushes toward the opposite pole of that dimension as well. For an unpaired attractor, suggest a partner only when another attractor describes the opposite extreme of one condition; propose `residual add pairing --dimension "..." --north "..." --south "..."` with the dimension and why, or record a turned-down candidate with `residual dismiss pairing --north "..." --south "..." --reason weak|slot-taken`.
 
 ## Version Check
 Run `residual skill check-install purpose-walk --agent <your-agent>` before starting.
