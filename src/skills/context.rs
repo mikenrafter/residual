@@ -205,7 +205,42 @@ pub fn build(cfg: &Config, skill_name: &str) -> Result<String> {
         out.push_str(&defense_summary_section(&dir)?);
     }
 
+    if skill_name == "integrate" {
+        out.push_str(&worktree_branches_section(cfg));
+    }
+
     crate::skills::guru::inject_for_skill(skill_name, &out)
+}
+
+/// Unmerged per-worktree metadata branches with a merge hint each.
+///
+/// Empty when the sidecar is disabled, nothing is unmerged, or git listing
+/// fails — `skill data` must keep working outside a healthy repo.
+fn worktree_branches_section(cfg: &Config) -> String {
+    use crate::storage::git_sidecar::{worktree_branches, SidecarConfig};
+
+    let Ok(sidecar) = SidecarConfig::from_config_file(&cfg.config_path) else {
+        return String::new();
+    };
+    if !sidecar.enabled {
+        return String::new();
+    }
+    let Ok(branches) = worktree_branches(&cfg.repo_root, &sidecar) else {
+        return String::new();
+    };
+    let unmerged: Vec<_> = branches.iter().filter(|b| !b.merged).collect();
+    if unmerged.is_empty() {
+        return String::new();
+    }
+    let mut out = String::from("## Unmerged worktree metadata branches\n");
+    for b in unmerged {
+        out.push_str(&format!(
+            "- `{}` (base `{}`) — merge with `residual branch merge-worktree {}`\n",
+            b.branch, b.base, b.worktree
+        ));
+    }
+    out.push('\n');
+    out
 }
 
 /// Pole cell for the attractor table, derived from pairings.csv:

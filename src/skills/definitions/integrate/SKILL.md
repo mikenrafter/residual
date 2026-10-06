@@ -1,6 +1,6 @@
 ---
 name: integrate
-version: 4
+version: 5
 description: Derives the residual architecture from the NKP matrix via fusion, fission, and criticality analysis.
 ---
 
@@ -33,6 +33,7 @@ Check `residual skill data integrate` for a **Bootstrap Required** section. If p
 5. Propose a residual architecture. Record each change as a residue with its attractor reference.
 6. If multiple viable architectures exist, offer to prototype each in a git worktree.
 7. Run `residual matrix ri` after prototyping to compare survival rates.
+8. Review the **Unmerged worktree metadata branches** section of `residual skill data integrate`, if present. For each branch, propose `residual branch merge-worktree <name>` and run it only for the ones the operator approves. Never merge unprompted.
 
 ## Rules
 - Component decisions are driven by stress-response patterns, not functional similarity.

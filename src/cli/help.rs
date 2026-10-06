@@ -23,6 +23,7 @@ complete -c residual -n '__fish_use_subcommand' -a 'tag' -d 'Tag operations'
 complete -c residual -n '__fish_use_subcommand' -a 'generate' -d 'Generate artifacts'
 complete -c residual -n '__fish_use_subcommand' -a 'migrate' -d 'Migrate legacy residual/ layout'
 complete -c residual -n '__fish_use_subcommand' -a 'config' -d 'Show configuration'
+complete -c residual -n '__fish_use_subcommand' -a 'branch' -d 'Metadata branch operations'
 complete -c residual -n '__fish_seen_subcommand_from skill' -a 'show data list install check-install'
 complete -c residual -n '__fish_seen_subcommand_from skill' -a 'purpose-walk naive-draft stressor-walk integrate fmea atam tdd-implement defense-walk'
 complete -c residual -n '__fish_seen_subcommand_from skill' -l agent -a 'claude cursor copilot agnostic'
@@ -43,6 +44,9 @@ complete -c residual -n '__fish_seen_subcommand_from commit' -a 'check suggest t
 complete -c residual -n '__fish_seen_subcommand_from matrix' -a 'show calc criticality ri fusion fission'
 complete -c residual -n '__fish_seen_subcommand_from tag' -a 'scan report'
 complete -c residual -n '__fish_seen_subcommand_from generate' -a 'completions man hook'
+complete -c residual -n '__fish_seen_subcommand_from branch' -a 'init edit save merge merge-worktree sync-commit'
+complete -c residual -n '__fish_seen_subcommand_from branch' -l commit-msg -d 'Commit message for save/merge/merge-worktree'
+complete -c residual -n '__fish_seen_subcommand_from branch' -l push -d 'Push the resulting metadata branch'
 "#
     );
     Ok(())
