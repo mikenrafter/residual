@@ -33,6 +33,10 @@ complete -c residual -n '__fish_seen_subcommand_from add' -a 'stressor residue p
 complete -c residual -n '__fish_seen_subcommand_from add' -l persona -d 'Persona whose perspective produced the force (repeatable)'
 complete -c residual -n '__fish_seen_subcommand_from add' -l proposed-by -d 'Mind that proposed the force'
 complete -c residual -n '__fish_seen_subcommand_from add' -l approved-by -d 'Mind that approved the force'
+complete -c residual -n '__fish_seen_subcommand_from add' -l model -d 'Model that voices the persona'
+complete -c residual -n '__fish_seen_subcommand_from add' -l vendor-family -d 'Vendor family of the persona model (warns on a single family)'
+complete -c residual -n '__fish_seen_subcommand_from add' -l standing -d "Persona standing in the walk, e.g. devil's-advocate"
+complete -c residual -n '__fish_seen_subcommand_from add' -l context -a 'isolated inline' -d 'How the persona runs'
 complete -c residual -n '__fish_seen_subcommand_from remove' -a 'stressor purpose residue term pairing'
 complete -c residual -n '__fish_seen_subcommand_from purpose' -a 'remove'
 complete -c residual -n '__fish_seen_subcommand_from stressor' -a 'remove'
@@ -84,6 +88,12 @@ Initialize the residual/ directory in the current project.
 .TP
 .B add \fITARGET\fR
 Add a new entry. Targets: stressor, residue, purpose, attractor, term, persona, iteration.
+\fBadd stressor\fR and \fBadd purpose\fR take \-\-persona, \-\-proposed\-by and \-\-approved\-by
+to record provenance. \fBadd persona\fR takes \-\-model, \-\-vendor\-family, \-\-standing
+and \-\-context (isolated or inline).
+.TP
+.B update provenance \-\-force \fIFORCE\fR
+Change who proposed/approved a force and which personas voiced it.
 .TP
 .B list \fITARGET\fR
 List entries. Targets: stressors, residues, purposes, attractors, terminology, personas, iterations.

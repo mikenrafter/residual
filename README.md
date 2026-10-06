@@ -87,7 +87,8 @@ Each step writes into `residual/`:
 | `attractors.csv` | Attractors with positive and negative states |
 | `lexicon.csv` | Domain terms (with aliases) used by outcome validation |
 | `iterations/<n>.md` | Architecture snapshots (N, K, notes, Ri when recorded) |
-| `personas/<name>.md` | Stakeholder voices for walks and ATAM |
+| `provenance.csv` | Per force: who proposed it, who approved it, which personas voiced it |
+| `personas/<name>.md` | Stakeholder voices for walks and ATAM, plus what backs each one (model, vendor family, standing, context) |
 | `research/<source>.md` | Research notes from external documents |
 
 ## Skills
@@ -129,6 +130,7 @@ residual update attractor A-01 --positive-state "..."
 residual update component my-component --status actual
 residual update term my-term --definition "..."
 residual update persona my-persona --concerns "..."
+residual update provenance --force my-stressor --proposed-by claude --approved-by operator --persona alice
 residual update pairing --id AP-01 --dimension "..."
 residual remove pairing --id AP-01
 ```
@@ -177,6 +179,32 @@ residual dismiss pairing --north "..." --south "..." --reason weak
 
 residual list stressors / purposes / attractors / pairings / terminology / residues / personas / iterations
 ```
+
+### Provenance and persona instantiation
+
+Record who is behind each force. When a persona voiced a stressor or purpose, say so; `residual add` writes a row to `provenance.csv`:
+
+```bash
+residual add stressor --description "..." --attractor-shortname A-01 \
+  --naive-change "..." --outcomes "..." --shortname "..." \
+  --persona alice --proposed-by claude --approved-by operator   # same flags on `add purpose`
+residual update provenance --force my-stressor --approved-by operator
+```
+
+`--persona` repeats and must name an existing persona. A missing `--proposed-by` still saves the force, with a note. `residual list personas` shows the forces each persona voiced, read from `provenance.csv`. Persona files no longer list forces.
+
+Say what backs each persona, so a walk can tell a genuinely separate viewpoint from the same model talking to itself:
+
+```bash
+residual add persona --name carol --role "..." \
+  --model opus --vendor-family anthropic \
+  --standing devil's-advocate --context isolated   # context: isolated | inline
+residual update persona --name carol --model gpt-5 --vendor-family openai
+```
+
+`skill data stressor-walk` (and `purpose-walk`) show these in a `## Persona instantiation` table and suggest a `devil's-advocate` persona or an isolated subagent when either is missing. `residual verify all` warns, without failing, when two or more personas set a vendor family and all of them match (`ai-model-monoculture`).
+
+Ledger from before provenance existed? `residual migrate provenance` prints how to scan your Entire history; once you have, `residual migrate provenance --history-scanned` backfills `provenance.csv` from the old persona links and strips them from the persona files.
 
 Metadata writes require a short-lived authorization when the git sidecar is enabled: `residual write authorize` (default 30 minutes) before your first `add`/`update`/`remove` of a session. This is a deliberate friction point, not a bug — it keeps agents from mutating the ledger outside an intentional working session.
 
