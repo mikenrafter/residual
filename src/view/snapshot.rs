@@ -10,9 +10,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 use crate::config::Config;
-use crate::storage::{
-    attractors, components, defense, purposes, residues, stressors,
-};
+use crate::storage::{attractors, components, defense, purposes, residues, stressors};
 
 /// Which on-disk ledger a record came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -139,7 +137,6 @@ impl LandscapeSnapshot {
     pub fn to_json(&self) -> Result<String> {
         Ok(serde_json::to_string(self)?)
     }
-
 }
 
 /// Resolve sidecar + capture-session dirs from a loaded config.
@@ -195,71 +192,87 @@ fn coupled_fission_threshold(residues: &[SnapshotResidue]) -> usize {
     crate::structure::analysis::nkp::fission_threshold(coupled_forces.len())
 }
 
-fn merge_main_ledger(
-    snap: &mut LandscapeSnapshot,
-    dir: &Path,
-    source: RecordSource,
-) -> Result<()> {
+fn merge_main_ledger(snap: &mut LandscapeSnapshot, dir: &Path, source: RecordSource) -> Result<()> {
     for a in attractors::load(dir)? {
         let id = a.id.clone();
-        upsert(&mut snap.attractors, |x| x.id == id, SnapshotAttractor {
-            id: a.id,
-            name: a.name,
-            description: a.description,
-            positive_state: a.positive_state,
-            negative_state: a.negative_state,
-            source,
-        });
+        upsert(
+            &mut snap.attractors,
+            |x| x.id == id,
+            SnapshotAttractor {
+                id: a.id,
+                name: a.name,
+                description: a.description,
+                positive_state: a.positive_state,
+                negative_state: a.negative_state,
+                source,
+            },
+        );
     }
 
     for s in stressors::load(dir)? {
         let id = s.id.clone();
-        upsert(&mut snap.stressors, |x| x.id == id, SnapshotForce {
-            id: s.id,
-            shortname: s.shortname,
-            description: s.description,
-            naive_change: s.naive_change,
-            outcomes: s.outcomes,
-            attractor_id: s.attractor_id,
-            kind: ForceKind::Stressor,
-            source,
-        });
+        upsert(
+            &mut snap.stressors,
+            |x| x.id == id,
+            SnapshotForce {
+                id: s.id,
+                shortname: s.shortname,
+                description: s.description,
+                naive_change: s.naive_change,
+                outcomes: s.outcomes,
+                attractor_id: s.attractor_id,
+                kind: ForceKind::Stressor,
+                source,
+            },
+        );
     }
 
     for p in purposes::load(dir)? {
         let id = p.id.clone();
-        upsert(&mut snap.purposes, |x| x.id == id, SnapshotForce {
-            id: p.id,
-            shortname: p.shortname,
-            description: p.description,
-            naive_change: p.naive_change,
-            outcomes: p.outcomes,
-            attractor_id: p.attractor_id,
-            kind: ForceKind::Purpose,
-            source,
-        });
+        upsert(
+            &mut snap.purposes,
+            |x| x.id == id,
+            SnapshotForce {
+                id: p.id,
+                shortname: p.shortname,
+                description: p.description,
+                naive_change: p.naive_change,
+                outcomes: p.outcomes,
+                attractor_id: p.attractor_id,
+                kind: ForceKind::Purpose,
+                source,
+            },
+        );
     }
 
     for c in components::load(dir)? {
         let name = c.name.clone();
-        upsert(&mut snap.components, |x| x.name == name, SnapshotComponent {
-            name: c.name,
-            description: c.description,
-            status: c.status,
-            architecture_set: c.architecture_set,
-            source,
-        });
+        upsert(
+            &mut snap.components,
+            |x| x.name == name,
+            SnapshotComponent {
+                name: c.name,
+                description: c.description,
+                status: c.status,
+                architecture_set: c.architecture_set,
+                source,
+            },
+        );
     }
 
     for p in crate::storage::pairings::load(dir)? {
         let id = p.id.clone();
-        upsert(&mut snap.pairings, |x| x.id == id, SnapshotPairing {
-            id: p.id,
-            dimension: p.dimension,
-            north_attractor_id: p.north_attractor_id,
-            south_attractor_id: p.south_attractor_id,
-            source,
-        });
+        upsert(
+            &mut snap.pairings,
+            |x| x.id == id,
+            SnapshotPairing {
+                id: p.id,
+                dimension: p.dimension,
+                north_attractor_id: p.north_attractor_id,
+                south_attractor_id: p.south_attractor_id,
+                source,
+            },
+        );
     }
 
     for r in residues::load(dir)? {
@@ -337,13 +350,22 @@ fn merge_defense(section: &mut DefenseSection, dir: &Path, source: RecordSource)
         );
     }
 
-    upsert_string_list(&mut section.personas, &defense::artifacts::list_personas(dir)?);
+    upsert_string_list(
+        &mut section.personas,
+        &defense::artifacts::list_personas(dir)?,
+    );
     upsert_string_list(
         &mut section.strategies,
         &defense::artifacts::list_strategies(dir)?,
     );
-    upsert_string_list(&mut section.progress, &defense::artifacts::list_progress(dir)?);
-    upsert_string_list(&mut section.pitches, &defense::artifacts::list_pitches(dir)?);
+    upsert_string_list(
+        &mut section.progress,
+        &defense::artifacts::list_progress(dir)?,
+    );
+    upsert_string_list(
+        &mut section.pitches,
+        &defense::artifacts::list_pitches(dir)?,
+    );
 
     Ok(())
 }
@@ -510,7 +532,13 @@ AP-01,\"capability, relative to the operator\",A-02,A-01\n",
             !json.contains("\"defense\""),
             "defense key must not be serialized at all, json={json}"
         );
-        for needle in ["MS-01", "MA-01", "MP-01", "hostile-auditor", "alpha-strategy"] {
+        for needle in [
+            "MS-01",
+            "MA-01",
+            "MP-01",
+            "hostile-auditor",
+            "alpha-strategy",
+        ] {
             assert!(
                 !json.contains(needle),
                 "defense record '{needle}' leaked into non-defense snapshot json={json}"
@@ -585,7 +613,10 @@ AP-01,\"capability, relative to the operator\",A-02,A-01\n",
         let defense = snap.defense.as_ref().expect("defense section");
 
         assert!(
-            defense.meta_stressors.iter().all(|m| m.id.starts_with("MS-")),
+            defense
+                .meta_stressors
+                .iter()
+                .all(|m| m.id.starts_with("MS-")),
             "meta_stressors must only hold MS-*: {:?}",
             defense.meta_stressors
         );
@@ -613,11 +644,9 @@ S-02,session-only,uncommitted capture,inline zag,operator sees it,A-01\n",
         )
         .unwrap();
 
-        let snap = load_landscape_snapshot_from_sources(
-            &sources_for(&sidecar, Some(&working)),
-            false,
-        )
-        .expect("snapshot must merge sidecar tip and capture-session metadata");
+        let snap =
+            load_landscape_snapshot_from_sources(&sources_for(&sidecar, Some(&working)), false)
+                .expect("snapshot must merge sidecar tip and capture-session metadata");
 
         let ids: Vec<&str> = snap.stressors.iter().map(|s| s.id.as_str()).collect();
         assert!(
@@ -654,11 +683,9 @@ S-01,queue-overload,revised in capture session,add backpressure,requests drain,A
         )
         .unwrap();
 
-        let snap = load_landscape_snapshot_from_sources(
-            &sources_for(&sidecar, Some(&working)),
-            false,
-        )
-        .expect("snapshot must merge sidecar tip and capture-session metadata");
+        let snap =
+            load_landscape_snapshot_from_sources(&sources_for(&sidecar, Some(&working)), false)
+                .expect("snapshot must merge sidecar tip and capture-session metadata");
 
         let s = snap
             .stressors

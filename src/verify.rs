@@ -1,7 +1,7 @@
+use crate::cli::VerifyCheck;
+use crate::config::Config;
 use anyhow::{bail, Result};
 use std::time::{Duration, Instant};
-use crate::config::Config;
-use crate::cli::VerifyCheck;
 
 pub const OUTCOME_VERIFY_SLOW_SECS: u64 = 2;
 
@@ -33,7 +33,10 @@ pub fn run(cfg: &Config, check: VerifyCheck) -> Result<()> {
                 println!("OK: all outcomes reference at least one terminology term.");
             } else {
                 for v in &violations {
-                    println!("VIOLATION [{}] {}: {} — {}", v.source, v.id, v.outcome_str, v.reason);
+                    println!(
+                        "VIOLATION [{}] {}: {} — {}",
+                        v.source, v.id, v.outcome_str, v.reason
+                    );
                 }
                 bail!("{} outcome violation(s) found.", violations.len());
             }
@@ -56,7 +59,10 @@ pub fn run(cfg: &Config, check: VerifyCheck) -> Result<()> {
             let link_violations = check_links(cfg)?;
             let total = outcome_violations.len() + link_violations.len();
             for v in &outcome_violations {
-                println!("OUTCOME VIOLATION [{}] {}: {} — {}", v.source, v.id, v.outcome_str, v.reason);
+                println!(
+                    "OUTCOME VIOLATION [{}] {}: {} — {}",
+                    v.source, v.id, v.outcome_str, v.reason
+                );
             }
             for v in &link_violations {
                 println!("LINK VIOLATION [{}] {}: {}", v.source, v.id, v.message);
@@ -84,12 +90,19 @@ pub fn run(cfg: &Config, check: VerifyCheck) -> Result<()> {
 /// are suggestions gone stale, not a reason to block a commit (S-06).
 fn print_tag_warnings(cfg: &Config) {
     let root = &cfg.repo_root;
-    let Ok(tags) = crate::tags::scan_dir(&root.to_string_lossy()) else { return };
-    let Ok(report) = crate::tags::scan_report(cfg, &tags) else { return };
+    let Ok(tags) = crate::tags::scan_dir(&root.to_string_lossy()) else {
+        return;
+    };
+    let Ok(report) = crate::tags::scan_report(cfg, &tags) else {
+        return;
+    };
     for d in &report.dangling {
         println!(
             "WARNING: {}:{} {} '{}' does not match any known stressor, purpose, or component",
-            d.file, d.line, d.kind.marker(), d.id
+            d.file,
+            d.line,
+            d.kind.marker(),
+            d.id
         );
     }
 }
@@ -114,7 +127,8 @@ pub fn check_outcomes(cfg: &Config) -> Result<Vec<OutcomeViolation>> {
                         source: "stressor".to_string(),
                         id: stressor.id.clone(),
                         outcome_str: raw_outcome.to_string(),
-                        reason: "outcome must have at least subject verb predicate (3 words)".to_string(),
+                        reason: "outcome must have at least subject verb predicate (3 words)"
+                            .to_string(),
                     });
                 }
                 Some(parts) => {
@@ -123,7 +137,8 @@ pub fn check_outcomes(cfg: &Config) -> Result<Vec<OutcomeViolation>> {
                             source: "stressor".to_string(),
                             id: stressor.id.clone(),
                             outcome_str: raw_outcome.to_string(),
-                            reason: "no word in this outcome matches the project terminology".to_string(),
+                            reason: "no word in this outcome matches the project terminology"
+                                .to_string(),
                         });
                     }
                 }
@@ -143,7 +158,8 @@ pub fn check_outcomes(cfg: &Config) -> Result<Vec<OutcomeViolation>> {
                         source: "purpose".to_string(),
                         id: purpose.id.clone(),
                         outcome_str: raw_outcome.to_string(),
-                        reason: "outcome must have at least subject verb predicate (3 words)".to_string(),
+                        reason: "outcome must have at least subject verb predicate (3 words)"
+                            .to_string(),
                     });
                 }
                 Some(parts) => {
@@ -152,7 +168,8 @@ pub fn check_outcomes(cfg: &Config) -> Result<Vec<OutcomeViolation>> {
                             source: "purpose".to_string(),
                             id: purpose.id.clone(),
                             outcome_str: raw_outcome.to_string(),
-                            reason: "no word in this outcome matches the project terminology".to_string(),
+                            reason: "no word in this outcome matches the project terminology"
+                                .to_string(),
                         });
                     }
                 }
@@ -332,14 +349,14 @@ pub fn outcome_uses_terminology(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tempfile::tempdir;
     use crate::config::Config;
-    use crate::storage::stressors;
     use crate::storage::attractors;
     use crate::storage::format;
-    use crate::storage::terminology::TermIndex as TermIndex;
+    use crate::storage::stressors;
+    use crate::storage::terminology::TermIndex;
     use crate::structure::analysis::residues::Residue;
     use crate::structure::definition::lexicon::Term as LexTerm;
+    use tempfile::tempdir;
 
     fn cfg_for(dir: &std::path::Path) -> Config {
         Config::for_test_residual_dir(dir)
@@ -355,12 +372,7 @@ mod tests {
 
         attractors::append(
             residual,
-            crate::structure::analysis::attractors::Attractor::new(
-                "A-01",
-                "X",
-                "ok",
-                "bad",
-            ),
+            crate::structure::analysis::attractors::Attractor::new("A-01", "X", "ok", "bad"),
         )
         .unwrap();
         format::append_lexicon(
@@ -411,7 +423,12 @@ MS-01,contamination,meta bleed into main,none,operator records meta force wrongl
         .unwrap();
         format::append_lexicon(
             &cfg.residual_dir,
-            LexTerm { term: "operator".into(), definition: "human".into(), domain: "".into(), aliases: "".into() },
+            LexTerm {
+                term: "operator".into(),
+                definition: "human".into(),
+                domain: "".into(),
+                aliases: "".into(),
+            },
         )
         .unwrap();
         stressors::append(
@@ -457,7 +474,11 @@ MS-01,contamination,meta bleed into main,none,operator records meta force wrongl
             words: ["auth".to_string()].into_iter().collect(),
             phrases: vec![],
         };
-        assert!(outcome_uses_terminology("system handles auth", &parts, &index));
+        assert!(outcome_uses_terminology(
+            "system handles auth",
+            &parts,
+            &index
+        ));
     }
 
     #[test]
@@ -471,7 +492,11 @@ MS-01,contamination,meta bleed into main,none,operator records meta force wrongl
             words: ["auth".to_string()].into_iter().collect(),
             phrases: vec![],
         };
-        assert!(!outcome_uses_terminology("system does something", &parts, &index));
+        assert!(!outcome_uses_terminology(
+            "system does something",
+            &parts,
+            &index
+        ));
     }
 
     #[test]
@@ -500,7 +525,9 @@ MS-01,contamination,meta bleed into main,none,operator records meta force wrongl
             predicates: vec!["commit history using defined outcome".to_string()],
         };
         let index = TermIndex {
-            words: ["operator".to_string(), "reads".to_string()].into_iter().collect(),
+            words: ["operator".to_string(), "reads".to_string()]
+                .into_iter()
+                .collect(),
             phrases: vec!["defined outcome".to_string()],
         };
         assert!(outcome_uses_terminology(
@@ -539,7 +566,10 @@ MS-01,contamination,meta bleed into main,none,operator records meta force wrongl
         )
         .unwrap();
         let result = check_outcomes(&cfg);
-        assert!(result.is_ok(), "check_outcomes should not error on empty terminology");
+        assert!(
+            result.is_ok(),
+            "check_outcomes should not error on empty terminology"
+        );
     }
 
     #[test]
@@ -548,7 +578,12 @@ MS-01,contamination,meta bleed into main,none,operator records meta force wrongl
         let cfg = cfg_for(dir.path());
         format::append_lexicon(
             dir.path(),
-            LexTerm { term: "auth".into(), definition: "authentication".into(), domain: "core".into(), aliases: "".into() },
+            LexTerm {
+                term: "auth".into(),
+                definition: "authentication".into(),
+                domain: "core".into(),
+                aliases: "".into(),
+            },
         )
         .unwrap();
         stressors::append(
@@ -564,7 +599,10 @@ MS-01,contamination,meta bleed into main,none,operator records meta force wrongl
         )
         .unwrap();
         let violations = check_outcomes(&cfg).unwrap();
-        assert!(violations.is_empty(), "expected no violations for valid outcome");
+        assert!(
+            violations.is_empty(),
+            "expected no violations for valid outcome"
+        );
     }
 
     #[test]
@@ -573,7 +611,12 @@ MS-01,contamination,meta bleed into main,none,operator records meta force wrongl
         let cfg = cfg_for(dir.path());
         format::append_lexicon(
             dir.path(),
-            LexTerm { term: "auth".into(), definition: "authentication".into(), domain: "core".into(), aliases: "".into() },
+            LexTerm {
+                term: "auth".into(),
+                definition: "authentication".into(),
+                domain: "core".into(),
+                aliases: "".into(),
+            },
         )
         .unwrap();
         stressors::append(
@@ -612,7 +655,10 @@ MS-01,contamination,meta bleed into main,none,operator records meta force wrongl
         )
         .unwrap();
         let violations = check_links(&cfg).unwrap();
-        assert!(!violations.is_empty(), "expected violation for nonexistent attractor");
+        assert!(
+            !violations.is_empty(),
+            "expected violation for nonexistent attractor"
+        );
         assert_eq!(violations[0].message, "missing attractor 'A-99'");
     }
 
@@ -644,7 +690,10 @@ MS-01,contamination,meta bleed into main,none,operator records meta force wrongl
         )
         .unwrap();
         let violations = check_links(&cfg).unwrap();
-        assert!(violations.is_empty(), "expected no violations when attractor exists");
+        assert!(
+            violations.is_empty(),
+            "expected no violations when attractor exists"
+        );
     }
 
     #[test]
@@ -668,14 +717,21 @@ MS-01,contamination,meta bleed into main,none,operator records meta force wrongl
         )
         .unwrap();
         let violations = check_links(&cfg).unwrap();
-        assert!(violations.iter().any(|v| v.source == "residue" && v.message.contains("S-99")));
+        assert!(violations
+            .iter()
+            .any(|v| v.source == "residue" && v.message.contains("S-99")));
     }
 
     fn seed_pairing_attractors(dir: &std::path::Path, ids: &[&str]) {
         for id in ids {
             attractors::append(
                 dir,
-                crate::structure::analysis::attractors::Attractor::new(*id, format!("Name {id}"), "ok", "bad"),
+                crate::structure::analysis::attractors::Attractor::new(
+                    *id,
+                    format!("Name {id}"),
+                    "ok",
+                    "bad",
+                ),
             )
             .unwrap();
         }
@@ -697,9 +753,14 @@ MS-01,contamination,meta bleed into main,none,operator records meta force wrongl
         write_pairings(dir.path(), "AP-01,operator reach,A-22,A-99\n");
         let violations = check_links(&cfg).unwrap();
         assert!(
-            violations.iter().any(|v| v.source == "pairing" && v.id == "AP-01" && v.message.contains("A-99")),
+            violations
+                .iter()
+                .any(|v| v.source == "pairing" && v.id == "AP-01" && v.message.contains("A-99")),
             "got {:?}",
-            violations.iter().map(|v| format!("[{}] {}: {}", v.source, v.id, v.message)).collect::<Vec<_>>()
+            violations
+                .iter()
+                .map(|v| format!("[{}] {}: {}", v.source, v.id, v.message))
+                .collect::<Vec<_>>()
         );
     }
 
@@ -714,9 +775,14 @@ MS-01,contamination,meta bleed into main,none,operator records meta force wrongl
         );
         let violations = check_links(&cfg).unwrap();
         assert!(
-            violations.iter().any(|v| v.source == "pairing" && v.id == "AP-02" && v.message.contains("AP-01")),
+            violations
+                .iter()
+                .any(|v| v.source == "pairing" && v.id == "AP-02" && v.message.contains("AP-01")),
             "got {:?}",
-            violations.iter().map(|v| format!("[{}] {}: {}", v.source, v.id, v.message)).collect::<Vec<_>>()
+            violations
+                .iter()
+                .map(|v| format!("[{}] {}: {}", v.source, v.id, v.message))
+                .collect::<Vec<_>>()
         );
     }
 
@@ -732,9 +798,14 @@ MS-01,contamination,meta bleed into main,none,operator records meta force wrongl
         .unwrap();
         let violations = check_links(&cfg).unwrap();
         assert!(
-            violations.iter().any(|v| v.source == "pairing-dismissal" && v.message.contains("A-99")),
+            violations
+                .iter()
+                .any(|v| v.source == "pairing-dismissal" && v.message.contains("A-99")),
             "got {:?}",
-            violations.iter().map(|v| format!("[{}] {}: {}", v.source, v.id, v.message)).collect::<Vec<_>>()
+            violations
+                .iter()
+                .map(|v| format!("[{}] {}: {}", v.source, v.id, v.message))
+                .collect::<Vec<_>>()
         );
     }
 
@@ -748,7 +819,10 @@ MS-01,contamination,meta bleed into main,none,operator records meta force wrongl
         assert!(
             violations.iter().all(|v| v.source != "pairing"),
             "pairing is optional; A-19 unpaired must not violate, got {:?}",
-            violations.iter().map(|v| format!("[{}] {}: {}", v.source, v.id, v.message)).collect::<Vec<_>>()
+            violations
+                .iter()
+                .map(|v| format!("[{}] {}: {}", v.source, v.id, v.message))
+                .collect::<Vec<_>>()
         );
     }
 
@@ -758,7 +832,12 @@ MS-01,contamination,meta bleed into main,none,operator records meta force wrongl
         let cfg = cfg_for(dir.path());
         format::append_lexicon(
             dir.path(),
-            LexTerm { term: "operator".into(), definition: "human or agent".into(), domain: "tool".into(), aliases: "".into() },
+            LexTerm {
+                term: "operator".into(),
+                definition: "human or agent".into(),
+                domain: "tool".into(),
+                aliases: "".into(),
+            },
         )
         .unwrap();
         stressors::append(
@@ -816,7 +895,10 @@ MS-01,contamination,meta bleed into main,none,operator records meta force wrongl
         assert!(
             shortname_violation.is_some(),
             "expected a shortname violation for S-01 with empty shortname, got: {:?}",
-            violations.iter().map(|v| format!("[{}] {}: {}", v.source, v.id, v.message)).collect::<Vec<_>>()
+            violations
+                .iter()
+                .map(|v| format!("[{}] {}: {}", v.source, v.id, v.message))
+                .collect::<Vec<_>>()
         );
     }
 
@@ -854,7 +936,10 @@ MS-01,contamination,meta bleed into main,none,operator records meta force wrongl
         assert!(
             shortname_violation.is_none(),
             "expected no shortname violation for S-01 with non-empty shortname, got: {:?}",
-            violations.iter().map(|v| format!("[{}] {}: {}", v.source, v.id, v.message)).collect::<Vec<_>>()
+            violations
+                .iter()
+                .map(|v| format!("[{}] {}: {}", v.source, v.id, v.message))
+                .collect::<Vec<_>>()
         );
     }
 }

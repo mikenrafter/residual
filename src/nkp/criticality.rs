@@ -20,7 +20,12 @@ pub fn assess(matrix: &NkpMatrix) -> CriticalityReport {
         "over-connected: K/N > 3.0, system has too many connections and may be chaotic".to_string()
     };
 
-    CriticalityReport { n, k, k_per_n, assessment }
+    CriticalityReport {
+        n,
+        k,
+        k_per_n,
+        assessment,
+    }
 }
 
 #[cfg(test)]
@@ -30,7 +35,10 @@ mod tests {
     use crate::structure::analysis::residues::Residue;
     use std::collections::HashMap;
 
-    fn full_grid(stressor_count: usize, component_count: usize) -> (Vec<Residue>, HashMap<String, String>) {
+    fn full_grid(
+        stressor_count: usize,
+        component_count: usize,
+    ) -> (Vec<Residue>, HashMap<String, String>) {
         let mut residues = Vec::new();
         let mut att = HashMap::new();
         for s in 0..stressor_count {
@@ -84,7 +92,8 @@ mod tests {
 
     #[test]
     fn assess_undercritical_single_force_no_couplings() {
-        let m = NkpMatrix::build_from_residues(&[], &HashMap::from([("S-01".into(), "A-01".into())]));
+        let m =
+            NkpMatrix::build_from_residues(&[], &HashMap::from([("S-01".into(), "A-01".into())]));
         let r = assess(&m);
         assert!(r.k_per_n < 0.5);
         assert!(r.assessment.contains("under-connected"));

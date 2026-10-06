@@ -79,9 +79,7 @@ impl Residue {
 }
 
 pub fn naive_change_accepts_whole_system(naive_change: &str) -> bool {
-    naive_change
-        .to_lowercase()
-        .contains(WHOLE_SYSTEM_STATUS)
+    naive_change.to_lowercase().contains(WHOLE_SYSTEM_STATUS)
 }
 
 pub fn is_whole_system_residue(residue: &Residue) -> bool {

@@ -6,8 +6,8 @@
 //! ATAM/FMEA skill definitions live under skills/definitions/; numeric NKP work
 //! stays in structure-analysis.
 
-use anyhow::Result;
 use crate::config::Config;
+use anyhow::Result;
 
 pub fn show(name: &str, version_only: bool) -> Result<()> {
     crate::skills::show(name, version_only)

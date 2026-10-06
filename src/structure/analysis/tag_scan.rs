@@ -1,9 +1,9 @@
 //! Tag scanning — suggestions, not enforcement.
 //! One-way tag rule is owned by Verification.
 
-use anyhow::Result;
-use crate::config::Config;
 use crate::cli::TagOp;
+use crate::config::Config;
+use anyhow::Result;
 
 pub fn run(cfg: &Config, op: TagOp) -> Result<()> {
     match op {

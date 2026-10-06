@@ -92,7 +92,9 @@ fn is_v3_config(raw: &str) -> bool {
 
 fn load_naive_attractors(path: &Path) -> Result<Vec<(String, String, String, String, String)>> {
     // id, name, valence, description, phase_state
-    let mut rdr = csv::ReaderBuilder::new().has_headers(true).from_path(path)?;
+    let mut rdr = csv::ReaderBuilder::new()
+        .has_headers(true)
+        .from_path(path)?;
     let mut rows = Vec::new();
     for rec in rdr.records() {
         let rec = rec?;
@@ -233,8 +235,7 @@ pub fn migrate_residual_dir(residual_dir: &Path, force: bool) -> Result<MigrateR
     // --- v3 → v4: inline force components → residues.csv (before force CSV rewrite) ---
     let config_path = residual_dir.join("config.toml");
     let format_version = if config_path.exists() {
-        crate::storage::config::parse_v3(&fs::read_to_string(&config_path)?)?
-            .format_version
+        crate::storage::config::parse_v3(&fs::read_to_string(&config_path)?)?.format_version
     } else {
         String::new()
     };
@@ -314,7 +315,9 @@ fn legacy_force_components(path: &Path) -> Result<Vec<(String, String)>> {
     if !csv_header_has(path, "components")? {
         return Ok(vec![]);
     }
-    let mut rdr = csv::ReaderBuilder::new().has_headers(true).from_path(path)?;
+    let mut rdr = csv::ReaderBuilder::new()
+        .has_headers(true)
+        .from_path(path)?;
     let mut out = Vec::new();
     for rec in rdr.deserialize() {
         let row: LegacyForceRow = rec?;
@@ -433,7 +436,8 @@ pub fn migrate_inline_to_sidecar(repo_root: &Path, force: bool) -> Result<Migrat
         );
     }
 
-    let sidecar_toml = enable_sidecar_in_toml(&fs::read_to_string(&config_path).unwrap_or_default());
+    let sidecar_toml =
+        enable_sidecar_in_toml(&fs::read_to_string(&config_path).unwrap_or_default());
     fs::write(&config_path, &sidecar_toml)?;
 
     git_cmd(repo_root)
@@ -464,10 +468,7 @@ pub fn migrate_inline_to_sidecar(repo_root: &Path, force: bool) -> Result<Migrat
         .output()
         .context("git ls-tree sidecar branch")?;
     let tree_raw = String::from_utf8_lossy(&list_out.stdout);
-    let tree_paths: Vec<&str> = tree_raw
-        .lines()
-        .filter(|l| !l.is_empty())
-        .collect();
+    let tree_paths: Vec<&str> = tree_raw.lines().filter(|l| !l.is_empty()).collect();
     if tree_paths.iter().any(|p| !p.starts_with("residual/")) {
         bail!(
             "sidecar branch must contain only residual/ paths; found: {}",
@@ -479,10 +480,7 @@ pub fn migrate_inline_to_sidecar(repo_root: &Path, force: bool) -> Result<Migrat
                 .join(", ")
         );
     }
-    let lifted_files = tree_paths
-        .iter()
-        .filter(|p| !p.ends_with('/'))
-        .count();
+    let lifted_files = tree_paths.iter().filter(|p| !p.ends_with('/')).count();
 
     let checkout = git_cmd(repo_root)
         .args(["checkout", "-f", &prev])
@@ -598,7 +596,10 @@ mod tests {
         let cfg = fs::read_to_string(residual.join("config.toml")).unwrap();
         assert!(cfg.contains("format_version = \"v4\""));
 
-        assert!(!residual.join("terminology.csv").exists(), "terminology.csv should be deleted");
+        assert!(
+            !residual.join("terminology.csv").exists(),
+            "terminology.csv should be deleted"
+        );
 
         let lexicon = format::read_lexicon(&residual).unwrap();
         assert_eq!(lexicon.len(), 2);
@@ -621,7 +622,11 @@ mod tests {
         let dir = tempdir().unwrap();
         let residual = dir.path().join("residual");
         fs::create_dir_all(&residual).unwrap();
-        fs::write(residual.join("config.toml"), "# residual v3 configuration\nformat_version = \"v4\"\n\n[storage]\n\n[verification]\n").unwrap();
+        fs::write(
+            residual.join("config.toml"),
+            "# residual v3 configuration\nformat_version = \"v4\"\n\n[storage]\n\n[verification]\n",
+        )
+        .unwrap();
         migrate_residual_dir(&residual, true).unwrap();
         let text = fs::read_to_string(residual.join("pairings.csv")).unwrap();
         assert_eq!(text, "id,dimension,north_attractor_id,south_attractor_id\n");
@@ -632,7 +637,11 @@ mod tests {
         let dir = tempdir().unwrap();
         let residual = dir.path().join("residual");
         fs::create_dir_all(&residual).unwrap();
-        fs::write(residual.join("config.toml"), "# residual v3 configuration\nformat_version = \"v4\"\n\n[storage]\n\n[verification]\n").unwrap();
+        fs::write(
+            residual.join("config.toml"),
+            "# residual v3 configuration\nformat_version = \"v4\"\n\n[storage]\n\n[verification]\n",
+        )
+        .unwrap();
         migrate_residual_dir(&residual, true).unwrap();
         let text = fs::read_to_string(residual.join("pairing-dismissals.csv")).unwrap();
         assert_eq!(text, "north_attractor_id,south_attractor_id,reason\n");
@@ -643,11 +652,19 @@ mod tests {
         let dir = tempdir().unwrap();
         let residual = dir.path().join("residual");
         fs::create_dir_all(&residual).unwrap();
-        fs::write(residual.join("config.toml"), "# residual v3 configuration\nformat_version = \"v4\"\n\n[storage]\n\n[verification]\n").unwrap();
-        let body = "id,dimension,north_attractor_id,south_attractor_id\nAP-01,operator reach,A-22,A-16\n";
+        fs::write(
+            residual.join("config.toml"),
+            "# residual v3 configuration\nformat_version = \"v4\"\n\n[storage]\n\n[verification]\n",
+        )
+        .unwrap();
+        let body =
+            "id,dimension,north_attractor_id,south_attractor_id\nAP-01,operator reach,A-22,A-16\n";
         fs::write(residual.join("pairings.csv"), body).unwrap();
         migrate_residual_dir(&residual, true).unwrap();
-        assert_eq!(fs::read_to_string(residual.join("pairings.csv")).unwrap(), body);
+        assert_eq!(
+            fs::read_to_string(residual.join("pairings.csv")).unwrap(),
+            body
+        );
     }
 
     #[test]
@@ -655,10 +672,21 @@ mod tests {
         let dir = tempdir().unwrap();
         let residual = dir.path().join("residual");
         fs::create_dir_all(&residual).unwrap();
-        fs::write(residual.join("config.toml"), "# residual v3 configuration\nformat_version = \"v3\"\n\n[storage]\n\n[verification]\n").unwrap();
-        fs::write(residual.join("forces.csv"), "id,kind,shortname\nS-01,stressor,foo\n").unwrap();
+        fs::write(
+            residual.join("config.toml"),
+            "# residual v3 configuration\nformat_version = \"v3\"\n\n[storage]\n\n[verification]\n",
+        )
+        .unwrap();
+        fs::write(
+            residual.join("forces.csv"),
+            "id,kind,shortname\nS-01,stressor,foo\n",
+        )
+        .unwrap();
         let _report = migrate_residual_dir(&residual, true).unwrap();
-        assert!(!residual.join("forces.csv").exists(), "forces.csv should be deleted by migrate");
+        assert!(
+            !residual.join("forces.csv").exists(),
+            "forces.csv should be deleted by migrate"
+        );
     }
 
     #[test]
@@ -682,11 +710,7 @@ S-01,alpha,desc,change,outcome text,\"auth,db\",A-01\n",
             "id,shortname,description,naive_change,outcomes,components,attractor_id\n",
         )
         .unwrap();
-        fs::write(
-            residual.join("residues.csv"),
-            "force,auth,db\n",
-        )
-        .unwrap();
+        fs::write(residual.join("residues.csv"), "force,auth,db\n").unwrap();
 
         let report = migrate_residual_dir(&residual, true).unwrap();
         assert!(report.v4_forces_decoupled);
@@ -753,7 +777,10 @@ S-01,alpha,desc,change,outcome,A-01\n",
 
         let report = migrate_inline_to_sidecar(&repo, true).unwrap();
         assert_eq!(report.sidecar_branch, "residual/metadata");
-        assert!(report.lifted_files > 0, "must lift at least stressors.csv to sidecar");
+        assert!(
+            report.lifted_files > 0,
+            "must lift at least stressors.csv to sidecar"
+        );
 
         let branch_out = Command::new("git")
             .args(["branch", "--list", "residual/metadata"])

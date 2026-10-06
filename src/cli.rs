@@ -811,18 +811,14 @@ pub fn run() -> Result<()> {
         Command::Add { force, target } => crate::storage::add(&cfg, target, force),
         Command::Remove { force, target } => crate::storage::remove(&cfg, target, force),
         Command::Purpose { command } => match command {
-            ForceCommand::Remove { shortname } => crate::storage::remove(
-                &cfg,
-                RemoveTarget::Purpose { shortname },
-                false,
-            ),
+            ForceCommand::Remove { shortname } => {
+                crate::storage::remove(&cfg, RemoveTarget::Purpose { shortname }, false)
+            }
         },
         Command::Stressor { command } => match command {
-            ForceCommand::Remove { shortname } => crate::storage::remove(
-                &cfg,
-                RemoveTarget::Stressor { shortname },
-                false,
-            ),
+            ForceCommand::Remove { shortname } => {
+                crate::storage::remove(&cfg, RemoveTarget::Stressor { shortname }, false)
+            }
         },
         Command::Update { force, target } => crate::storage::update(&cfg, target, force),
         Command::Dismiss { force, target } => crate::storage::dismiss(&cfg, target, force),
@@ -1367,7 +1363,13 @@ mod tests {
 
     #[test]
     fn cli_parses_update_stressor_with_only_identity_flag() {
-        let cli = Cli::try_parse_from(["residual", "update", "stressor", "--shortname", "test-shortname"]);
+        let cli = Cli::try_parse_from([
+            "residual",
+            "update",
+            "stressor",
+            "--shortname",
+            "test-shortname",
+        ]);
         assert!(
             cli.is_ok(),
             "CLI must accept `update stressor` with only --shortname (all other fields optional), got err: {}",
@@ -1620,8 +1622,14 @@ mod tests {
             .iter()
             .find(|f| f.name == "description")
             .expect("'add stressor' must have a 'description' flag");
-        assert!(description.required, "'add stressor' description must be required");
-        assert!(!description.multiple, "'add stressor' description must not be multiple");
+        assert!(
+            description.required,
+            "'add stressor' description must be required"
+        );
+        assert!(
+            !description.multiple,
+            "'add stressor' description must not be multiple"
+        );
 
         let update_stressor = schema
             .iter()
@@ -2096,8 +2104,7 @@ mod tests {
                 "update stressor with unknown --shortname must error"
             );
 
-            let after =
-                std::fs::read_to_string(dir.path().join("residual/stressors.csv")).unwrap();
+            let after = std::fs::read_to_string(dir.path().join("residual/stressors.csv")).unwrap();
             assert_eq!(
                 before, after,
                 "unknown-id update must not partially write stressors.csv"
@@ -2114,7 +2121,14 @@ mod tests {
 
             let update = run(
                 &dir,
-                &["update", "stressor", "--shortname", TEST_STRESSOR_SHORTNAME, "--add-component", "auth"],
+                &[
+                    "update",
+                    "stressor",
+                    "--shortname",
+                    TEST_STRESSOR_SHORTNAME,
+                    "--add-component",
+                    "auth",
+                ],
             );
             assert!(
                 update.status.success(),
@@ -2345,7 +2359,14 @@ mod tests {
 
             let update = run(
                 &dir,
-                &["update", "component", "--name", "auth", "--status", "actual"],
+                &[
+                    "update",
+                    "component",
+                    "--name",
+                    "auth",
+                    "--status",
+                    "actual",
+                ],
             );
             assert!(
                 update.status.success(),
@@ -2359,10 +2380,7 @@ mod tests {
                 .lines()
                 .find(|l| l.starts_with("auth,"))
                 .expect("auth row");
-            assert!(
-                row.contains("actual"),
-                "status must be updated, row={row}"
-            );
+            assert!(row.contains("actual"), "status must be updated, row={row}");
             assert!(
                 row.contains("Auth module description"),
                 "description must be left unchanged when omitted, row={row}"
@@ -2431,8 +2449,7 @@ mod tests {
                 String::from_utf8_lossy(&update.stderr)
             );
 
-            let lexicon =
-                std::fs::read_to_string(dir.path().join("residual/lexicon.csv")).unwrap();
+            let lexicon = std::fs::read_to_string(dir.path().join("residual/lexicon.csv")).unwrap();
             let row = lexicon
                 .lines()
                 .find(|l| l.starts_with("hyperliminal,"))
@@ -2528,7 +2545,14 @@ mod tests {
 
             let update = run(
                 &dir,
-                &["update", "persona", "--name", "does-not-exist", "--role", "nope"],
+                &[
+                    "update",
+                    "persona",
+                    "--name",
+                    "does-not-exist",
+                    "--role",
+                    "nope",
+                ],
             );
             assert!(
                 !update.status.success(),
@@ -2551,8 +2575,8 @@ mod tests {
             );
 
             let stdout = String::from_utf8(out.stdout).expect("utf8 stdout");
-            let value: serde_json::Value =
-                serde_json::from_str(&stdout).expect("internal cli-schema stdout must be valid JSON");
+            let value: serde_json::Value = serde_json::from_str(&stdout)
+                .expect("internal cli-schema stdout must be valid JSON");
             let entries = value.as_array().expect("schema is a JSON array");
             let subcommands: Vec<&str> = entries
                 .iter()

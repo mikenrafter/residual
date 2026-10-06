@@ -14,12 +14,12 @@ use std::path::PathBuf;
 
 use crate::config::Config;
 
-pub use static_export::render_landscape_html;
 #[allow(unused_imports)] // re-exports for green agents / external callers
 pub use snapshot::{
-    load_landscape_snapshot, load_landscape_snapshot_from_dir, load_landscape_snapshot_from_sources,
-    resolve_sources, LandscapeSnapshot, LandscapeSources,
+    load_landscape_snapshot, load_landscape_snapshot_from_dir,
+    load_landscape_snapshot_from_sources, resolve_sources, LandscapeSnapshot, LandscapeSources,
 };
+pub use static_export::render_landscape_html;
 
 /// Filename written into the output directory.
 pub const LANDSCAPE_FILENAME: &str = "landscape.html";
@@ -337,7 +337,10 @@ mod tests {
         let path = write_landscape_html(&cfg_for(&ledger), &ViewOptions::default())
             .expect("view must write a landscape html file");
 
-        assert!(path.is_absolute(), "printed path must be absolute: {path:?}");
+        assert!(
+            path.is_absolute(),
+            "printed path must be absolute: {path:?}"
+        );
         assert_eq!(
             path.extension().and_then(|e| e.to_str()),
             Some("html"),
@@ -429,7 +432,13 @@ mod tests {
         .expect("view must write a landscape html file");
 
         let out = std::fs::read_to_string(&path).expect("read landscape html");
-        for needle in ["MS-01", "MA-01", "MP-01", "hostile-auditor", "alpha-strategy"] {
+        for needle in [
+            "MS-01",
+            "MA-01",
+            "MP-01",
+            "hostile-auditor",
+            "alpha-strategy",
+        ] {
             assert!(
                 !out.contains(needle),
                 "defense record {needle} leaked into the default landscape"
@@ -455,7 +464,10 @@ mod tests {
         .expect("view must write a landscape html file");
 
         let out = std::fs::read_to_string(&path).expect("read landscape html");
-        assert!(out.contains("MS-01"), "--defense must render meta-stressors");
+        assert!(
+            out.contains("MS-01"),
+            "--defense must render meta-stressors"
+        );
         assert!(
             out.contains("hostile-auditor"),
             "--defense must render defense personas"
@@ -509,7 +521,10 @@ mod tests {
         let snap = load_landscape_snapshot(&cfg, false).expect("snapshot loads");
         let expected = render_landscape_html(&snap).expect("landscape html renders");
 
-        assert_eq!(doc.html, expected, "serve must hand out the same page as view");
+        assert_eq!(
+            doc.html, expected,
+            "serve must hand out the same page as view"
+        );
         assert_eq!(
             doc.snapshot_json,
             snap.to_json().expect("snapshot json"),

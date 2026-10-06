@@ -1,4 +1,6 @@
-use crate::cli::{AddTarget, DismissReasonArg, DismissTarget, ListTarget, RemoveTarget, UpdateTarget};
+use crate::cli::{
+    AddTarget, DismissReasonArg, DismissTarget, ListTarget, RemoveTarget, UpdateTarget,
+};
 use crate::config::Config;
 use crate::structure::analysis::residues::{tag_naive_change_whole_system, Residue};
 use anyhow::Result;
@@ -401,7 +403,10 @@ fn remove_entry(dir: &Path, target: RemoveTarget) -> Result<()> {
         } => {
             let force_id = resolve_force_shortname(dir, &shortname)?;
             residues::remove_coupling(dir, &force_id, &component_shortname)?;
-            println!("Removed residue coupling {} × {}", shortname, component_shortname);
+            println!(
+                "Removed residue coupling {} × {}",
+                shortname, component_shortname
+            );
         }
         RemoveTarget::Pairing { id } => {
             pairings::remove(dir, &id)?;
@@ -488,7 +493,10 @@ fn add_entry(dir: &Path, target: AddTarget) -> Result<()> {
                 }
                 let existing = residues::load(dir)?;
                 let id = residues::next_id(&existing);
-                residues::append(dir, Residue::coupling(id.clone(), force_id, component_shortname))?;
+                residues::append(
+                    dir,
+                    Residue::coupling(id.clone(), force_id, component_shortname),
+                )?;
                 println!("Added residue coupling {}", id);
             }
         }

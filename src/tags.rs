@@ -1,6 +1,6 @@
-use anyhow::Result;
-use crate::config::Config;
 use crate::cli::TagOp;
+use crate::config::Config;
+use anyhow::Result;
 use std::collections::HashSet;
 
 pub fn run(cfg: &Config, op: TagOp) -> Result<()> {
@@ -9,20 +9,33 @@ pub fn run(cfg: &Config, op: TagOp) -> Result<()> {
             let tags = scan_dir(&path)?;
             let report = scan_report(cfg, &tags)?;
 
-            if report.dangling.is_empty() && report.untagged_stressors.is_empty() && report.untagged_purposes.is_empty() {
+            if report.dangling.is_empty()
+                && report.untagged_stressors.is_empty()
+                && report.untagged_purposes.is_empty()
+            {
                 println!("All tags valid and all forces tagged.");
             } else {
                 for d in &report.dangling {
                     println!(
                         "DANGLING: {}:{} {} '{}' does not match any known {}",
-                        d.file, d.line, d.kind.marker(), d.id, d.kind.target_description()
+                        d.file,
+                        d.line,
+                        d.kind.marker(),
+                        d.id,
+                        d.kind.target_description()
                     );
                 }
                 for shortname in &report.untagged_stressors {
-                    println!("UNTAGGED stressor: {} (in storage but not referenced in code)", shortname);
+                    println!(
+                        "UNTAGGED stressor: {} (in storage but not referenced in code)",
+                        shortname
+                    );
                 }
                 for shortname in &report.untagged_purposes {
-                    println!("UNTAGGED purpose: {} (in storage but not referenced in code)", shortname);
+                    println!(
+                        "UNTAGGED purpose: {} (in storage but not referenced in code)",
+                        shortname
+                    );
                 }
             }
         }
@@ -32,7 +45,13 @@ pub fn run(cfg: &Config, op: TagOp) -> Result<()> {
                 println!("No tags found.");
             } else {
                 for tag in &tags {
-                    println!("{}:{} → {} {}", tag.file, tag.line, tag.kind.marker(), tag.ids.join(", "));
+                    println!(
+                        "{}:{} → {} {}",
+                        tag.file,
+                        tag.line,
+                        tag.kind.marker(),
+                        tag.ids.join(", ")
+                    );
                 }
             }
         }
@@ -124,8 +143,12 @@ pub fn scan_report(cfg: &Config, tags: &[Tag]) -> Result<ScanReport> {
         };
         for id in &tag.ids {
             match tag.kind {
-                TagKind::Stressor => { tagged_stressor_shortnames.insert(id.clone()); }
-                TagKind::Purpose => { tagged_purpose_shortnames.insert(id.clone()); }
+                TagKind::Stressor => {
+                    tagged_stressor_shortnames.insert(id.clone());
+                }
+                TagKind::Purpose => {
+                    tagged_purpose_shortnames.insert(id.clone());
+                }
                 TagKind::Component => {}
             }
             if !valid_targets.contains(id) {
@@ -153,7 +176,11 @@ pub fn scan_report(cfg: &Config, tags: &[Tag]) -> Result<ScanReport> {
         .collect();
     untagged_purposes.sort();
 
-    Ok(ScanReport { dangling, untagged_stressors, untagged_purposes })
+    Ok(ScanReport {
+        dangling,
+        untagged_stressors,
+        untagged_purposes,
+    })
 }
 
 pub fn scan_dir(path: &str) -> Result<Vec<Tag>> {
@@ -170,7 +197,9 @@ const SKIP_DIR_NAMES: &[&str] = &["target", "node_modules", "result", ".worktree
 
 fn scan_path(path: &std::path::Path, tags: &mut Vec<Tag>) -> Result<()> {
     // Never follow symlinks — avoids escaping the project tree (e.g. `result -> /nix/store/...`).
-    let Ok(meta) = std::fs::symlink_metadata(path) else { return Ok(()) };
+    let Ok(meta) = std::fs::symlink_metadata(path) else {
+        return Ok(());
+    };
     if meta.file_type().is_symlink() {
         return Ok(());
     }
@@ -292,7 +321,8 @@ fn looks_like_shortname(s: &str) -> bool {
     if s.is_empty() || s.starts_with('-') || s.ends_with('-') {
         return false;
     }
-    s.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+    s.chars()
+        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
 }
 
 /// True when one of the file's comment-start tokens appears before the tag on
@@ -305,7 +335,9 @@ fn preceded_by_comment_marker(prefix: &str, comment_tokens: &[&str]) -> bool {
 /// True for legacy `<Letter>-<digits>` id shapes: S-01, P-12, R-03, A-07.
 fn is_id_shaped(s: &str) -> bool {
     let mut chars = s.chars();
-    let Some(first) = chars.next() else { return false };
+    let Some(first) = chars.next() else {
+        return false;
+    };
     if !first.is_ascii_uppercase() {
         return false;
     }
@@ -444,7 +476,10 @@ mod tests {
         )
         .unwrap();
         let report = scan_report(&cfg, &[]).unwrap();
-        assert_eq!(report.untagged_stressors, vec!["phase-rigidity-assumption".to_string()]);
+        assert_eq!(
+            report.untagged_stressors,
+            vec!["phase-rigidity-assumption".to_string()]
+        );
         assert!(report.untagged_purposes.is_empty());
     }
 
@@ -467,9 +502,16 @@ mod tests {
     #[test]
     fn scan_dir_skips_files_with_unrecognized_extension() {
         let dir = tempdir().unwrap();
-        std::fs::write(dir.path().join("residues.csv"), "// @stressor: ceremony-lockout\n").unwrap();
+        std::fs::write(
+            dir.path().join("residues.csv"),
+            "// @stressor: ceremony-lockout\n",
+        )
+        .unwrap();
         let tags = scan_dir(&dir.path().to_string_lossy()).unwrap();
-        assert!(tags.is_empty(), "unrecognized extensions (e.g. .csv) must not be scanned at all");
+        assert!(
+            tags.is_empty(),
+            "unrecognized extensions (e.g. .csv) must not be scanned at all"
+        );
     }
 
     #[test]
@@ -493,14 +535,23 @@ mod tests {
 
     #[test]
     fn extract_tag_accepts_shortname() {
-        let ids = extract_tag("// @stressor: ceremony-lockout", "@stressor:", RUST_COMMENTS).unwrap();
+        let ids = extract_tag(
+            "// @stressor: ceremony-lockout",
+            "@stressor:",
+            RUST_COMMENTS,
+        )
+        .unwrap();
         assert_eq!(ids, vec!["ceremony-lockout".to_string()]);
     }
 
     #[test]
     fn extract_tag_rejects_legacy_id_shape() {
         let ids = extract_tag("// @stressor: S-24", "@stressor:", RUST_COMMENTS).unwrap();
-        assert!(ids.is_empty(), "legacy IDs must not be accepted as tags, got {:?}", ids);
+        assert!(
+            ids.is_empty(),
+            "legacy IDs must not be accepted as tags, got {:?}",
+            ids
+        );
     }
 
     #[test]
@@ -513,7 +564,10 @@ mod tests {
         .unwrap();
         assert_eq!(
             ids,
-            vec!["ceremony-lockout".to_string(), "phase-rigidity-assumption".to_string()]
+            vec![
+                "ceremony-lockout".to_string(),
+                "phase-rigidity-assumption".to_string()
+            ]
         );
     }
 
@@ -544,7 +598,11 @@ mod tests {
             RUST_COMMENTS,
         )
         .unwrap();
-        assert!(ids.is_empty(), "prose after the marker must not parse as ids, got {:?}", ids);
+        assert!(
+            ids.is_empty(),
+            "prose after the marker must not parse as ids, got {:?}",
+            ids
+        );
     }
 
     #[test]

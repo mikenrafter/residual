@@ -12,16 +12,16 @@ fn scan_csv_id_column(path: &Path, label: &str, hits: &mut Vec<String>) -> Resul
     if !path.exists() {
         return Ok(());
     }
-    let mut rdr = csv::ReaderBuilder::new().has_headers(true).from_path(path)?;
+    let mut rdr = csv::ReaderBuilder::new()
+        .has_headers(true)
+        .from_path(path)?;
     let headers = rdr.headers()?.clone();
     let id_idx = headers
         .iter()
         .position(|h| h.eq_ignore_ascii_case("id"))
         .or_else(|| {
             if label == "residues.csv" {
-                headers
-                    .iter()
-                    .position(|h| h.eq_ignore_ascii_case("force"))
+                headers.iter().position(|h| h.eq_ignore_ascii_case("force"))
             } else {
                 None
             }
@@ -44,10 +44,26 @@ fn scan_csv_id_column(path: &Path, label: &str, hits: &mut Vec<String>) -> Resul
 /// Scan main ledger CSVs for meta namespace contamination.
 pub fn scan_main_ledger_contamination(residual_dir: &Path) -> Result<Vec<String>> {
     let mut hits = Vec::new();
-    scan_csv_id_column(&residual_dir.join("stressors.csv"), "stressors.csv", &mut hits)?;
-    scan_csv_id_column(&residual_dir.join("purposes.csv"), "purposes.csv", &mut hits)?;
-    scan_csv_id_column(&residual_dir.join("attractors.csv"), "attractors.csv", &mut hits)?;
-    scan_csv_id_column(&residual_dir.join("residues.csv"), "residues.csv", &mut hits)?;
+    scan_csv_id_column(
+        &residual_dir.join("stressors.csv"),
+        "stressors.csv",
+        &mut hits,
+    )?;
+    scan_csv_id_column(
+        &residual_dir.join("purposes.csv"),
+        "purposes.csv",
+        &mut hits,
+    )?;
+    scan_csv_id_column(
+        &residual_dir.join("attractors.csv"),
+        "attractors.csv",
+        &mut hits,
+    )?;
+    scan_csv_id_column(
+        &residual_dir.join("residues.csv"),
+        "residues.csv",
+        &mut hits,
+    )?;
     Ok(hits)
 }
 

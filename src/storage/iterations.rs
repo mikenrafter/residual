@@ -104,7 +104,15 @@ fn parse_front_matter(content: &str, n: usize) -> IterationMeta {
         }
     }
 
-    IterationMeta { n, date, ri_score, n_val, k_val, p_val, notes }
+    IterationMeta {
+        n,
+        date,
+        ri_score,
+        n_val,
+        k_val,
+        p_val,
+        notes,
+    }
 }
 
 #[cfg(test)]
@@ -148,8 +156,14 @@ mod tests {
         create(dir.path(), make_meta(1)).unwrap();
         let content = std::fs::read_to_string(dir.path().join("iterations/1.md")).unwrap();
         assert!(content.contains("date:"), "missing date field");
-        assert!(content.contains("ri_score:") || content.contains("ri-score:"), "missing ri_score field");
-        assert!(content.contains("n:") || content.contains("n_val:"), "missing n field");
+        assert!(
+            content.contains("ri_score:") || content.contains("ri-score:"),
+            "missing ri_score field"
+        );
+        assert!(
+            content.contains("n:") || content.contains("n_val:"),
+            "missing n field"
+        );
     }
 
     #[test]

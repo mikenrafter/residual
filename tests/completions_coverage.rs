@@ -67,7 +67,12 @@ fn completion_subcommands(completions: &str) -> HashMap<String, HashSet<String>>
             continue;
         };
         let after = &line[from_pos + "__fish_seen_subcommand_from ".len()..];
-        let parent: String = after.trim_start_matches('\'').split('\'').next().unwrap_or("").into();
+        let parent: String = after
+            .trim_start_matches('\'')
+            .split('\'')
+            .next()
+            .unwrap_or("")
+            .into();
         if parent.is_empty() {
             continue;
         }

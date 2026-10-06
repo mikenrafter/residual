@@ -48,8 +48,14 @@ mod tests {
             "stub skills so binary owns methodology",
             vec!["skill sessions follow binary methodology".into()],
         );
-        assert!(!p.as_force().outcomes.is_empty(), "purposes must carry outcomes");
-        assert!(!s.as_force().outcomes.is_empty(), "stressors must carry outcomes");
+        assert!(
+            !p.as_force().outcomes.is_empty(),
+            "purposes must carry outcomes"
+        );
+        assert!(
+            !s.as_force().outcomes.is_empty(),
+            "stressors must carry outcomes"
+        );
         assert!(matches!(p.as_force().kind, ForceKind::Purpose));
         assert!(matches!(s.as_force().kind, ForceKind::Stressor));
         for debug in [format!("{:?}", p), format!("{:?}", s)] {
