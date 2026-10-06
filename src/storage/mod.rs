@@ -9,6 +9,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 pub mod attractors;
+pub mod branch_sync;
 pub mod components;
 pub mod config;
 pub mod defense;
@@ -802,19 +803,19 @@ fn add_entry(dir: &Path, target: AddTarget) -> Result<()> {
             println!("Added meta-purpose {}", id);
         }
         AddTarget::DefensePersona { name, body } => {
-            let path = defense::artifacts::write_persona(dir, &name, &body)?;
+            let path = defense::personas::write_persona(dir, &name, &body)?;
             println!("Added defense-persona '{}' → {}", name, path.display());
         }
         AddTarget::DefenseStrategy { name, body } => {
-            let path = defense::artifacts::write_strategy(dir, &name, &body)?;
+            let path = defense::strategy::write_strategy(dir, &name, &body)?;
             println!("Added defense-strategy '{}' → {}", name, path.display());
         }
         AddTarget::DefenseProgress { name, body } => {
-            let path = defense::artifacts::write_progress(dir, &name, &body)?;
+            let path = defense::progress::write_progress(dir, &name, &body)?;
             println!("Added defense-progress '{}' → {}", name, path.display());
         }
         AddTarget::DefensePitch { name, body } => {
-            let path = defense::artifacts::write_pitch(dir, &name, &body)?;
+            let path = defense::pitches::write_pitch(dir, &name, &body)?;
             println!("Added defense-pitch '{}' → {}", name, path.display());
         }
     }
@@ -984,7 +985,7 @@ pub fn list(cfg: &Config, target: ListTarget) -> Result<()> {
             }
         }
         ListTarget::DefensePersonas => {
-            let names = defense::artifacts::list_personas(&dir)?;
+            let names = defense::personas::list_personas(&dir)?;
             if names.is_empty() {
                 println!("No defense-personas.");
             } else {
@@ -994,7 +995,7 @@ pub fn list(cfg: &Config, target: ListTarget) -> Result<()> {
             }
         }
         ListTarget::DefenseStrategies => {
-            let names = defense::artifacts::list_strategies(&dir)?;
+            let names = defense::strategy::list_strategies(&dir)?;
             if names.is_empty() {
                 println!("No defense-strategies.");
             } else {
@@ -1004,7 +1005,7 @@ pub fn list(cfg: &Config, target: ListTarget) -> Result<()> {
             }
         }
         ListTarget::DefenseProgress => {
-            let names = defense::artifacts::list_progress(&dir)?;
+            let names = defense::progress::list_progress(&dir)?;
             if names.is_empty() {
                 println!("No defense-progress.");
             } else {
@@ -1014,7 +1015,7 @@ pub fn list(cfg: &Config, target: ListTarget) -> Result<()> {
             }
         }
         ListTarget::DefensePitches => {
-            let names = defense::artifacts::list_pitches(&dir)?;
+            let names = defense::pitches::list_pitches(&dir)?;
             if names.is_empty() {
                 println!("No defense-pitches.");
             } else {

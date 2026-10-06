@@ -5,6 +5,10 @@ pub mod artifacts;
 pub mod meta_attractors;
 pub mod meta_purposes;
 pub mod meta_stressors;
+pub mod personas;
+pub mod pitches;
+pub mod progress;
+pub mod strategy;
 
 use anyhow::{bail, Result};
 use std::fs;

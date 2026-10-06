@@ -109,30 +109,6 @@ fn print_tag_warnings(cfg: &Config) {
     }
 }
 
-/// Warning text when two or more personas declare a vendor family and every
-/// declared family is the same (ai-model-monoculture); `None` otherwise.
-pub fn vendor_monoculture_warning(
-    personas: &[crate::storage::personas::Persona],
-) -> Option<String> {
-    let mut families: Vec<&str> = personas
-        .iter()
-        .filter_map(|p| p.vendor_family.as_deref())
-        .filter(|f| !f.is_empty())
-        .collect();
-    if families.len() < 2 {
-        return None;
-    }
-    families.sort_unstable();
-    families.dedup();
-    match families.as_slice() {
-        [family] => Some(format!(
-            "WARNING: ai-model-monoculture: every persona with a vendor family uses '{family}'; \
-             draw personas from different vendor families so the walk does not share one model's blind spots"
-        )),
-        _ => None,
-    }
-}
-
 /// Non-fatal: print the vendor-family monoculture warning, if any.
 fn print_monoculture_warning(cfg: &Config) {
     let Ok(dir) = crate::storage::metadata_dir(cfg) else {
@@ -141,7 +117,9 @@ fn print_monoculture_warning(cfg: &Config) {
     let Ok(personas) = crate::storage::personas::load_all(&dir) else {
         return;
     };
-    if let Some(warning) = vendor_monoculture_warning(&personas) {
+    if let Some(warning) =
+        crate::skills::persona_instantiation::vendor_monoculture_warning(&personas)
+    {
         println!("{warning}");
     }
 }
@@ -1006,51 +984,6 @@ MS-01,contamination,meta bleed into main,none,operator records meta force wrongl
                 .map(|v| format!("[{}] {}: {}", v.source, v.id, v.message))
                 .collect::<Vec<_>>()
         );
-    }
-
-    fn family_persona(name: &str, family: Option<&str>) -> crate::storage::personas::Persona {
-        crate::storage::personas::Persona {
-            name: name.to_string(),
-            vendor_family: family.map(|f| f.to_string()),
-            ..Default::default()
-        }
-    }
-
-    #[test]
-    fn vendor_monoculture_warns_when_two_personas_share_one_family() {
-        let warn = vendor_monoculture_warning(&[
-            family_persona("alice", Some("anthropic")),
-            family_persona("bob", Some("anthropic")),
-            family_persona("carol", None),
-        ])
-        .expect("two equal families must warn");
-        assert!(warn.contains("ai-model-monoculture"), "got {warn}");
-        assert!(warn.contains("anthropic"), "got {warn}");
-    }
-
-    #[test]
-    fn vendor_monoculture_is_silent_for_mixed_or_sparse_families() {
-        // Guard the positive case first so a stub that never warns cannot pass.
-        assert!(vendor_monoculture_warning(&[
-            family_persona("a", Some("x")),
-            family_persona("b", Some("x")),
-        ])
-        .is_some());
-        assert_eq!(
-            vendor_monoculture_warning(&[
-                family_persona("a", Some("anthropic")),
-                family_persona("b", Some("openai")),
-            ]),
-            None
-        );
-        assert_eq!(
-            vendor_monoculture_warning(&[
-                family_persona("a", Some("anthropic")),
-                family_persona("b", None),
-            ]),
-            None
-        );
-        assert_eq!(vendor_monoculture_warning(&[]), None);
     }
 
     fn seed_one_stressor(dir: &std::path::Path) {

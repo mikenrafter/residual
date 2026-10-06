@@ -1,4 +1,9 @@
-// @component: skills-walk-personas
+// @component: persona-records
+//! Persona records: the `personas/<name>.md` files (role, concerns, desires),
+//! their legacy `stressor_ids` strip, and the walk's provenance note. How a
+//! persona is instantiated lives in `persona_instantiation`.
+
+use super::persona_instantiation as instantiation;
 use anyhow::Result;
 use std::path::Path;
 
@@ -34,20 +39,8 @@ pub struct PersonaPatch {
     pub context: Option<String>,
 }
 
-/// Valid values for a persona's `context`.
-const CONTEXTS: [&str; 2] = ["isolated", "inline"];
-
-fn validate_context(context: Option<&str>) -> Result<()> {
-    match context {
-        Some(c) if !CONTEXTS.contains(&c) => {
-            anyhow::bail!("invalid context '{c}': must be one of isolated, inline")
-        }
-        _ => Ok(()),
-    }
-}
-
 pub fn create(residual_dir: &Path, persona: Persona) -> Result<()> {
-    validate_context(persona.context.as_deref())?;
+    instantiation::validate_context(persona.context.as_deref())?;
     let personas_dir = residual_dir.join("personas");
     std::fs::create_dir_all(&personas_dir)?;
     let path = personas_dir.join(format!("{}.md", persona.name));
@@ -56,16 +49,7 @@ pub fn create(residual_dir: &Path, persona: Persona) -> Result<()> {
         "---\nrole: \"{}\"\nconcerns: \"{}\"\ndesires: \"{}\"\n",
         persona.role, persona.concerns, persona.desires
     );
-    for (key, value) in [
-        ("model", &persona.model),
-        ("vendor_family", &persona.vendor_family),
-        ("standing", &persona.standing),
-        ("context", &persona.context),
-    ] {
-        if let Some(v) = value.as_deref().filter(|v| !v.is_empty()) {
-            content.push_str(&format!("{key}: \"{v}\"\n"));
-        }
-    }
+    content.push_str(&instantiation::front_matter(&persona));
     content.push_str("---\n");
     std::fs::write(&path, content)?;
     Ok(())
@@ -80,6 +64,7 @@ pub fn update(residual_dir: &Path, name: &str, patch: PersonaPatch) -> Result<()
     }
     let content = std::fs::read_to_string(&path)?;
     let mut persona = parse_persona(&content, name.to_string());
+    instantiation::apply_patch(&mut persona, &patch);
     if let Some(v) = patch.role {
         persona.role = v;
     }
@@ -88,18 +73,6 @@ pub fn update(residual_dir: &Path, name: &str, patch: PersonaPatch) -> Result<()
     }
     if let Some(v) = patch.desires {
         persona.desires = v;
-    }
-    if patch.model.is_some() {
-        persona.model = patch.model;
-    }
-    if patch.vendor_family.is_some() {
-        persona.vendor_family = patch.vendor_family;
-    }
-    if patch.standing.is_some() {
-        persona.standing = patch.standing;
-    }
-    if patch.context.is_some() {
-        persona.context = patch.context;
     }
     // `create` validates the context before writing, so a bad patch leaves
     // the file untouched.
@@ -199,14 +172,10 @@ pub fn list_names(residual_dir: &Path) -> Result<Vec<String>> {
 }
 
 fn parse_persona(content: &str, name: String) -> Persona {
-    let mut role = String::new();
-    let mut concerns = String::new();
-    let mut desires = String::new();
-    let mut stressor_ids = Vec::new();
-    let mut model = None;
-    let mut vendor_family = None;
-    let mut standing = None;
-    let mut context = None;
+    let mut persona = Persona {
+        name,
+        ..Default::default()
+    };
 
     // Extract front-matter between --- delimiters
     let inner = if let Some(after) = content.strip_prefix("---") {
@@ -223,61 +192,74 @@ fn parse_persona(content: &str, name: String) -> Persona {
     for line in inner.lines() {
         let trimmed = line.trim();
         if let Some(rest) = trimmed.strip_prefix("role:") {
-            role = rest.trim().trim_matches('"').to_string();
+            persona.role = rest.trim().trim_matches('"').to_string();
             in_stressor_ids = false;
         } else if let Some(rest) = trimmed.strip_prefix("concerns:") {
-            concerns = rest.trim().trim_matches('"').to_string();
+            persona.concerns = rest.trim().trim_matches('"').to_string();
             in_stressor_ids = false;
         } else if let Some(rest) = trimmed.strip_prefix("desires:") {
-            desires = rest.trim().trim_matches('"').to_string();
+            persona.desires = rest.trim().trim_matches('"').to_string();
             in_stressor_ids = false;
-        } else if let Some(rest) = trimmed.strip_prefix("model:") {
-            model = field_value(rest);
-            in_stressor_ids = false;
-        } else if let Some(rest) = trimmed.strip_prefix("vendor_family:") {
-            vendor_family = field_value(rest);
-            in_stressor_ids = false;
-        } else if let Some(rest) = trimmed.strip_prefix("standing:") {
-            standing = field_value(rest);
-            in_stressor_ids = false;
-        } else if let Some(rest) = trimmed.strip_prefix("context:") {
-            context = field_value(rest);
+        } else if instantiation::parse_line(&mut persona, trimmed) {
             in_stressor_ids = false;
         } else if trimmed.starts_with("stressor_ids:") {
             in_stressor_ids = true;
         } else if in_stressor_ids && trimmed.starts_with("- ") {
             let id = trimmed[2..].trim().trim_matches('"').to_string();
             if !id.is_empty() {
-                stressor_ids.push(id);
+                persona.stressor_ids.push(id);
             }
         } else if !trimmed.is_empty() && !trimmed.starts_with('-') {
             in_stressor_ids = false;
         }
     }
 
-    Persona {
-        name,
-        role,
-        concerns,
-        desires,
-        stressor_ids,
-        model,
-        vendor_family,
-        standing,
-        context,
-    }
+    persona
 }
 
-/// Unquoted front-matter value; empty means unset.
-fn field_value(raw: &str) -> Option<String> {
-    let v = raw.trim().trim_matches('"');
-    (!v.is_empty()).then(|| v.to_string())
+/// Stressors and purposes with no provenance row, or a row whose `proposed_by`
+/// is empty. An absent provenance.csv counts every force.
+pub(super) fn forces_without_proposer(
+    dir: &std::path::Path,
+    stressors: &[crate::storage::stressors::Stressor],
+    purposes: &[crate::storage::purposes::Purpose],
+) -> usize {
+    let rows = crate::storage::provenance::load(dir).unwrap_or_default();
+    let has_proposer = |id: &str| {
+        rows.iter()
+            .any(|r| r.force_id == id && !r.proposed_by.trim().is_empty())
+    };
+    stressors.iter().filter(|s| !has_proposer(&s.id)).count()
+        + purposes.iter().filter(|p| !has_proposer(&p.id)).count()
+}
+
+/// `## Provenance` note for the walks; `None` when every force has a proposer.
+pub(super) fn provenance_section(unrecorded: usize) -> Option<String> {
+    if unrecorded == 0 {
+        return None;
+    }
+    let who = if unrecorded == 1 {
+        "1 force has no recorded proposer".to_string()
+    } else {
+        format!("{unrecorded} forces have no recorded proposer")
+    };
+    Some(format!(
+        "## Provenance\n{who}. Pass `--proposed-by <mind>` (and `--approved-by`, `--persona`) when adding forces; \
+         record it later with `residual update provenance --force <shortname> --proposed-by <mind>`.\n\n"
+    ))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::config::Config;
+    use crate::skills::context::build;
+    use crate::storage::stressors;
     use tempfile::tempdir;
+
+    fn cfg_for(dir: &std::path::Path) -> Config {
+        Config::for_test_residual_dir(dir)
+    }
 
     fn make_persona(name: &str) -> Persona {
         Persona {
@@ -286,19 +268,6 @@ mod tests {
             concerns: "performance".to_string(),
             desires: "reliability".to_string(),
             stressor_ids: vec!["S-01".to_string(), "S-02".to_string()],
-            ..Default::default()
-        }
-    }
-
-    fn instantiated(name: &str, context: &str) -> Persona {
-        Persona {
-            name: name.to_string(),
-            role: "reviewer".to_string(),
-            stressor_ids: vec![],
-            model: Some("opus".to_string()),
-            vendor_family: Some("anthropic".to_string()),
-            standing: Some("devil's-advocate".to_string()),
-            context: Some(context.to_string()),
             ..Default::default()
         }
     }
@@ -376,103 +345,6 @@ mod tests {
         );
     }
 
-    // persona-instantiation: model, vendor_family, standing, context.
-    #[test]
-    fn instantiation_fields_round_trip_through_create_and_load() {
-        for context in ["isolated", "inline"] {
-            let dir = tempdir().unwrap();
-            create(dir.path(), instantiated("carol", context)).unwrap();
-            let loaded = load_all(dir.path()).unwrap();
-            assert_eq!(loaded.len(), 1);
-            assert_eq!(loaded[0].model.as_deref(), Some("opus"));
-            assert_eq!(loaded[0].vendor_family.as_deref(), Some("anthropic"));
-            assert_eq!(loaded[0].standing.as_deref(), Some("devil's-advocate"));
-            assert_eq!(loaded[0].context.as_deref(), Some(context));
-            assert_eq!(loaded[0].role, "reviewer");
-        }
-    }
-
-    #[test]
-    fn unset_instantiation_fields_stay_none() {
-        let dir = tempdir().unwrap();
-        create(dir.path(), make_persona("alice")).unwrap();
-        let loaded = load_all(dir.path()).unwrap();
-        assert_eq!(loaded[0].model, None);
-        assert_eq!(loaded[0].vendor_family, None);
-        assert_eq!(loaded[0].standing, None);
-        assert_eq!(loaded[0].context, None);
-        // The proof that None is real, not a parser that ignores the fields:
-        create(dir.path(), instantiated("bob", "inline")).unwrap();
-        let bob = load_all(dir.path())
-            .unwrap()
-            .into_iter()
-            .find(|p| p.name == "bob")
-            .unwrap();
-        assert_eq!(bob.model.as_deref(), Some("opus"));
-    }
-
-    #[test]
-    fn update_changes_only_given_instantiation_fields() {
-        let dir = tempdir().unwrap();
-        create(dir.path(), instantiated("carol", "isolated")).unwrap();
-        update(
-            dir.path(),
-            "carol",
-            PersonaPatch {
-                model: Some("gpt-5".to_string()),
-                vendor_family: Some("openai".to_string()),
-                context: Some("inline".to_string()),
-                ..Default::default()
-            },
-        )
-        .unwrap();
-        let carol = load_all(dir.path()).unwrap().remove(0);
-        assert_eq!(carol.model.as_deref(), Some("gpt-5"));
-        assert_eq!(carol.vendor_family.as_deref(), Some("openai"));
-        assert_eq!(carol.context.as_deref(), Some("inline"));
-        assert_eq!(
-            carol.standing.as_deref(),
-            Some("devil's-advocate"),
-            "unspecified standing must be unchanged"
-        );
-        assert_eq!(carol.role, "reviewer");
-    }
-
-    #[test]
-    fn create_rejects_invalid_context_without_writing() {
-        let dir = tempdir().unwrap();
-        let err = create(dir.path(), instantiated("carol", "sideways")).unwrap_err();
-        let msg = err.to_string();
-        assert!(
-            msg.contains("isolated") && msg.contains("inline"),
-            "error must name the valid contexts, got {msg}"
-        );
-        assert!(
-            !dir.path().join("personas/carol.md").exists(),
-            "no persona file on rejected context"
-        );
-    }
-
-    #[test]
-    fn update_rejects_invalid_context_without_changing_file() {
-        let dir = tempdir().unwrap();
-        create(dir.path(), instantiated("carol", "isolated")).unwrap();
-        let path = dir.path().join("personas/carol.md");
-        let before = std::fs::read_to_string(&path).unwrap();
-        let err = update(
-            dir.path(),
-            "carol",
-            PersonaPatch {
-                context: Some("sideways".to_string()),
-                role: Some("changed".to_string()),
-                ..Default::default()
-            },
-        )
-        .unwrap_err();
-        assert!(err.to_string().contains("isolated"), "got {err}");
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), before);
-    }
-
     #[test]
     fn strip_legacy_stressor_ids_removes_key_and_items_only() {
         let dir = tempdir().unwrap();
@@ -503,5 +375,107 @@ mod tests {
             "---\nrole: \"r\"\n---\n"
         );
         assert_eq!(strip_legacy_stressor_ids(dir.path()).unwrap(), 0);
+    }
+
+    // persona-records: provenance note.
+    fn seed_forces_without_provenance(dir: &std::path::Path) {
+        for (id, short) in [("S-01", "one"), ("S-02", "two")] {
+            stressors::append(
+                dir,
+                stressors::Stressor {
+                    id: id.to_string(),
+                    shortname: short.to_string(),
+                    description: "d".to_string(),
+                    attractor_id: "A-01".to_string(),
+                    naive_change: "n".to_string(),
+                    outcomes: String::new(),
+                },
+            )
+            .unwrap();
+        }
+        crate::storage::purposes::append(
+            dir,
+            crate::storage::purposes::Purpose {
+                id: "P-01".to_string(),
+                shortname: "goal".to_string(),
+                description: "d".to_string(),
+                attractor_id: "A-01".to_string(),
+                naive_change: "n".to_string(),
+                outcomes: String::new(),
+            },
+        )
+        .unwrap();
+    }
+
+    fn write_provenance_rows(dir: &std::path::Path, rows: &str) {
+        std::fs::write(
+            dir.join("provenance.csv"),
+            format!("force_id,proposed_by,approved_by,personas\n{rows}"),
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn walks_report_forces_with_no_recorded_proposer() {
+        for skill in ["stressor-walk", "purpose-walk"] {
+            let dir = tempdir().unwrap();
+            let cfg = cfg_for(dir.path());
+            seed_forces_without_provenance(dir.path());
+            // S-01 recorded; S-02 has a row with empty proposer; P-01 has no row.
+            write_provenance_rows(dir.path(), "S-01,claude,operator,\nS-02,,operator,\n");
+            let out = build(&cfg, skill).unwrap();
+            assert!(out.contains("## Provenance"), "{skill}: got {out}");
+            assert!(
+                out.contains("2 forces have no recorded proposer"),
+                "{skill}: got {out}"
+            );
+        }
+    }
+
+    #[test]
+    fn walks_count_every_force_when_provenance_csv_is_absent() {
+        let dir = tempdir().unwrap();
+        let cfg = cfg_for(dir.path());
+        seed_forces_without_provenance(dir.path());
+        let out = build(&cfg, "stressor-walk").unwrap();
+        assert!(
+            out.contains("3 forces have no recorded proposer"),
+            "got {out}"
+        );
+    }
+
+    #[test]
+    fn provenance_note_is_omitted_once_every_proposer_is_recorded() {
+        let dir = tempdir().unwrap();
+        let cfg = cfg_for(dir.path());
+        seed_forces_without_provenance(dir.path());
+        let before = build(&cfg, "stressor-walk").unwrap();
+        assert!(before.contains("## Provenance"), "precondition: {before}");
+        write_provenance_rows(
+            dir.path(),
+            "S-01,claude,operator,\nS-02,claude,operator,\nP-01,operator,operator,\n",
+        );
+        for skill in ["stressor-walk", "purpose-walk"] {
+            let out = build(&cfg, skill).unwrap();
+            assert!(!out.contains("## Provenance"), "{skill}: got {out}");
+            assert!(!out.contains("no recorded proposer"), "{skill}: got {out}");
+        }
+    }
+
+    #[test]
+    fn provenance_section_counts_and_is_silent_at_zero() {
+        assert_eq!(provenance_section(0), None);
+        let one = provenance_section(1).unwrap();
+        assert!(
+            one.contains("1 force has no recorded proposer"),
+            "got {one}"
+        );
+        let many = provenance_section(4).unwrap();
+        assert!(many.starts_with("## Provenance\n"), "got {many}");
+        assert!(
+            many.contains("4 forces have no recorded proposer"),
+            "got {many}"
+        );
+        assert!(many.contains("--proposed-by"), "got {many}");
     }
 }
