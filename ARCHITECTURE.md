@@ -77,6 +77,7 @@ structure-defense-*            ← meta ledger (MS-/MA-/MP- only; never main str
 ├─ structure-defense-analysis
 ├─ structure-defense-strategy / progress / pitches
 skills-defense-personas
+structure-analysis-outsiders   ← audience framing + artifact routing
 ```
 
 ## research-study standalone

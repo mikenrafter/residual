@@ -8,6 +8,9 @@ pub mod install;
 pub mod installer;
 pub mod personas;
 pub mod phases;
+// Modeled component (actual in the ledger) not yet wired into the CLI.
+#[allow(dead_code)]
+pub mod research;
 pub mod shared;
 
 pub const SKILLS: &[(&str, &str, u32)] = &[

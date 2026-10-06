@@ -19,6 +19,9 @@ pub mod pairing_dismissals;
 pub mod pairings;
 pub mod personas;
 pub mod purposes;
+// Modeled component (actual in the ledger) not yet wired into the CLI.
+#[allow(dead_code)]
+pub mod research;
 pub mod residues;
 pub mod stressors;
 pub mod terminology;
