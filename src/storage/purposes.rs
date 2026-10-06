@@ -1,3 +1,4 @@
+// @component: structure-analysis-purposes
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use std::path::Path;

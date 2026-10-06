@@ -1,3 +1,4 @@
+// @component: structure-analysis
 //! Structure.Analysis — NKP + tag-scan + force/residue schemas.
 //! Phase-skill prose (architecture evaluation methods) lives in skills-phases.
 

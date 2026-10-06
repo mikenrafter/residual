@@ -1,3 +1,4 @@
+// @component: structure-definition-components
 //! Component registry mutations — append, idempotent add, residues.csv column extension.
 
 use anyhow::Result;

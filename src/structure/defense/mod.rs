@@ -1,3 +1,4 @@
+// @component: structure-defense-analysis
 //! Defense ledger structure — meta force schemas and validation.
 
 use anyhow::Result;

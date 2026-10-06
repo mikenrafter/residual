@@ -1,3 +1,4 @@
+// @component: verification-git-hook
 //! Git hook install — pre-commit runs verification; commit-msg validates vocabulary;
 //! post-commit mirrors branch-mode metadata edits into the resolved sidecar branch.
 //!

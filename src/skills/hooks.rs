@@ -1,3 +1,4 @@
+// @component: skill-hooks
 //! skill-hooks — adapter boundary for AI-agent lifecycle events (pre-compaction,
 //! post-compaction, periodic conversation turns), distinct from the explicit
 //! skill-session injection in `skills::guru`. Residue of P-33

@@ -1,3 +1,4 @@
+// @component: view-nkp-graph
 import type {
   AddedForce,
   PendingState,

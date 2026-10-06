@@ -1,3 +1,4 @@
+// @component: view-nkp-graph
 // The landscape card: one fixed-size viewport that shows the pending
 // landscape as one of three views, picked with a segmented control.
 //

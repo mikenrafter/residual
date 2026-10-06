@@ -1,3 +1,4 @@
+// @component: structure-defense-analysis
 //! Defense ledger — meta force namespaces isolated from main ledger.
 
 pub mod artifacts;

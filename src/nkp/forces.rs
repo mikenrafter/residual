@@ -1,3 +1,4 @@
+// @component: structure-analysis
 //! Force metadata for NKP matrix ordering — coupling lives in residues.csv only.
 
 use anyhow::Result;

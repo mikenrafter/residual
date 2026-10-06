@@ -1,3 +1,4 @@
+// @component: structure-definition-components
 //! Components schema — registry, status, architecture_set.
 
 use anyhow::Result;

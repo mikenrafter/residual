@@ -1,3 +1,4 @@
+// @component: verification
 //! Commit message validation — lexicon/component vocabulary in git subjects.
 //!
 //! Body lines are never validated. Enforcement is opt-in via storage-config

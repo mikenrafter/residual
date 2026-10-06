@@ -1,3 +1,4 @@
+// @component: view-nkp-graph
 // Radial hierarchical edge bundling (Holten 2006) for the live NKP graph.
 //
 // Hierarchy: root -> attractor -> component. Each component sits under its

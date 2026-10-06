@@ -1,3 +1,4 @@
+// @component: skills-phases, skills-defense-walk
 use crate::config::Config;
 use anyhow::Result;
 

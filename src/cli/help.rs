@@ -1,3 +1,4 @@
+// @component: cli-help
 //! cli-help — completions / man / generate help artifacts.
 //! Owned by the cli-help component; not skills-installer.
 

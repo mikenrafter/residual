@@ -1,3 +1,4 @@
+// @component: structure-defense-analysis
 //! Meta-stressors — MS-* namespace in defense/meta-stressors.csv only.
 
 use anyhow::Result;
