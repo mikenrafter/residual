@@ -1,0 +1,102 @@
+{
+  "cli_version": "0.11.3",
+  "checkpoint_id": "57f70dbffcd9",
+  "session_id": "1545ee19-0907-479f-95e9-7190f213be46",
+  "strategy": "manual-commit",
+  "created_at": "2026-10-06T22:02:54.432155817Z",
+  "branch": "view-landscape",
+  "checkpoints_count": 1,
+  "save_step_count": 1,
+  "files_touched": [],
+  "agent": "Claude Code",
+  "model": "claude-opus-5-5",
+  "turn_id": "114b2f35e627",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 918,
+    "cache_creation_tokens": 715196,
+    "cache_read_tokens": 59574576,
+    "output_tokens": 268792,
+    "api_call_count": 399
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "claude-skill-toolu_01BvgbhXHdDinCgnFWwQHaXD",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "residual-naive-draft"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "54539544e0db",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 1222,
+        "end": 1223,
+        "entry_ids": [
+          "12ef8a4e-3246-4334-ad47-547f697d1c34"
+        ],
+        "tool_use_id": "toolu_01BvgbhXHdDinCgnFWwQHaXD"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_01BvgbhXHdDinCgnFWwQHaXD"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: residual-naive-draft",
+        "default_collapsed": true
+      }
+    },
+    {
+      "id": "claude-skill-toolu_01BwHcpuKoaYMZD2p2Ncdtds",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "rg-implement"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "54539544e0db",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 3122,
+        "end": 3123,
+        "entry_ids": [
+          "1ad3fa9a-a9e9-4d8d-94c5-5c566ad110d0"
+        ],
+        "tool_use_id": "toolu_01BwHcpuKoaYMZD2p2Ncdtds"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_01BwHcpuKoaYMZD2p2Ncdtds"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: rg-implement",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 13
+  },
+  "prompt_attributions": [
+    {
+      "checkpoint_number": 2,
+      "user_lines_added": 1,
+      "user_lines_removed": 0,
+      "agent_lines_added": 0,
+      "agent_lines_removed": 0,
+      "user_added_per_file": {
+        ".claude/scheduled_tasks.lock": 1
+      }
+    }
+  ]
+}
