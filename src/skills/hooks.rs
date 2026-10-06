@@ -142,7 +142,7 @@ fn save_state(path: &Path, state: &HookState) -> Result<()> {
     std::fs::write(path, raw).with_context(|| format!("write {}", path.display()))
 }
 
-/// State lives under `.git/`, never under `residual/` (git-sidecar-tracked ledger
+/// State lives under the checkout's git dir (`.git/`, or `.git/worktrees/<name>/` in a linked worktree), never under `residual/` (git-sidecar-tracked ledger
 /// data) — this is per-checkout runtime scratch, analogous in spirit to
 /// `git_sidecar::scratch_path`, and must never be committed.
 fn state_file_path() -> Result<PathBuf> {
@@ -152,8 +152,7 @@ fn state_file_path() -> Result<PathBuf> {
 
 /// State file path for the checkout rooted at `repo_root`.
 fn state_file_path_for(repo_root: &Path) -> Result<PathBuf> {
-    // rg-red stub: still assumes `.git` is a directory (fails in linked worktrees)
-    Ok(repo_root.join(".git").join(STATE_FILE_NAME))
+    Ok(crate::storage::git_sidecar::git_dir(repo_root)?.join(STATE_FILE_NAME))
 }
 
 #[cfg(test)]
@@ -329,7 +328,7 @@ mod tests {
         assert!(state.last_fired_turn.is_empty());
     }
 
-    // S-76 worktree-metadata-split (rg-red)
+    // S-76 worktree-metadata-split
     #[test]
     fn state_file_path_for_linked_worktree_is_under_its_gitdir_and_usable() {
         use crate::storage::git_sidecar::testutil::{
