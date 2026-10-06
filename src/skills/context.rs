@@ -1,4 +1,4 @@
-// @component: skills-phases, skills-defense-walk
+// @component: skills-phases
 use crate::config::Config;
 use anyhow::Result;
 
@@ -194,12 +194,12 @@ pub fn build(cfg: &Config, skill_name: &str) -> Result<String> {
             }
         }
         out.push('\n');
-        out.push_str(&persona_instantiation_section(&personas));
+        out.push_str(&super::persona_instantiation::section(&personas));
     }
 
     if matches!(skill_name, "stressor-walk" | "purpose-walk") {
-        let unrecorded = forces_without_proposer(&dir, &stressors, &purposes);
-        if let Some(section) = provenance_section(unrecorded) {
+        let unrecorded = super::personas::forces_without_proposer(&dir, &stressors, &purposes);
+        if let Some(section) = super::personas::provenance_section(unrecorded) {
             out.push_str(&section);
         }
     }
@@ -211,7 +211,7 @@ pub fn build(cfg: &Config, skill_name: &str) -> Result<String> {
     }
 
     if want_defense {
-        out.push_str(&defense_summary_section(&dir)?);
+        out.push_str(&super::defense_walk::summary_section(&dir)?);
     }
 
     if skill_name == "integrate" {
@@ -221,57 +221,13 @@ pub fn build(cfg: &Config, skill_name: &str) -> Result<String> {
     crate::skills::guru::inject_for_skill(skill_name, &out)
 }
 
-/// `## Persona instantiation`: what backs each persona (model, vendor family,
-/// standing, context) plus advisory notes. Empty when there are no personas.
-fn persona_instantiation_section(personas: &[crate::storage::personas::Persona]) -> String {
-    if personas.is_empty() {
-        return String::new();
-    }
-    fn cell(v: &Option<String>) -> &str {
-        v.as_deref().filter(|v| !v.is_empty()).unwrap_or("—")
-    }
-    let mut out = String::from("## Persona instantiation\n");
-    out.push_str("| name | model | vendor_family | standing | context |\n");
-    out.push_str("|---|---|---|---|---|\n");
-    for p in personas {
-        out.push_str(&format!(
-            "| {} | {} | {} | {} | {} |\n",
-            p.name,
-            cell(&p.model),
-            cell(&p.vendor_family),
-            cell(&p.standing),
-            cell(&p.context)
-        ));
-    }
-    out.push('\n');
-    if !personas
-        .iter()
-        .any(|p| p.standing.as_deref() == Some("devil's-advocate"))
-    {
-        out.push_str(
-            "No persona has the standing `devil's-advocate`; give one persona that standing \
-             (`residual update persona --name <name> --standing devil's-advocate`).\n",
-        );
-    }
-    if personas
-        .iter()
-        .any(|p| p.context.as_deref() != Some("isolated"))
-    {
-        out.push_str(
-            "Some personas run inline or have no context set; run each as an isolated subagent \
-             and record it (`residual update persona --name <name> --context isolated`).\n",
-        );
-    }
-    out.push('\n');
-    out
-}
-
 /// Unmerged per-worktree metadata branches with a merge hint each.
 ///
 /// Empty when the sidecar is disabled, nothing is unmerged, or git listing
 /// fails — `skill data` must keep working outside a healthy repo.
 fn worktree_branches_section(cfg: &Config) -> String {
-    use crate::storage::git_sidecar::{worktree_branches, SidecarConfig};
+    use crate::storage::branch_sync::worktree_branches;
+    use crate::storage::git_sidecar::SidecarConfig;
 
     let Ok(sidecar) = SidecarConfig::from_config_file(&cfg.config_path) else {
         return String::new();
@@ -337,38 +293,6 @@ fn unpaired_attractors_section(
 
 /// Dismissed candidate pairings, plus a revisit note for any attractor whose
 /// slot-taken dismissals reach the threshold. Empty when nothing was dismissed.
-/// Stressors and purposes with no provenance row, or a row whose `proposed_by`
-/// is empty. An absent provenance.csv counts every force.
-fn forces_without_proposer(
-    dir: &std::path::Path,
-    stressors: &[crate::storage::stressors::Stressor],
-    purposes: &[crate::storage::purposes::Purpose],
-) -> usize {
-    let rows = crate::storage::provenance::load(dir).unwrap_or_default();
-    let has_proposer = |id: &str| {
-        rows.iter()
-            .any(|r| r.force_id == id && !r.proposed_by.trim().is_empty())
-    };
-    stressors.iter().filter(|s| !has_proposer(&s.id)).count()
-        + purposes.iter().filter(|p| !has_proposer(&p.id)).count()
-}
-
-/// `## Provenance` note for the walks; `None` when every force has a proposer.
-fn provenance_section(unrecorded: usize) -> Option<String> {
-    if unrecorded == 0 {
-        return None;
-    }
-    let who = if unrecorded == 1 {
-        "1 force has no recorded proposer".to_string()
-    } else {
-        format!("{unrecorded} forces have no recorded proposer")
-    };
-    Some(format!(
-        "## Provenance\n{who}. Pass `--proposed-by <mind>` (and `--approved-by`, `--persona`) when adding forces; \
-         record it later with `residual update provenance --force <shortname> --proposed-by <mind>`.\n\n"
-    ))
-}
-
 fn pairing_dismissals_section(
     attractors: &[crate::storage::attractors::Attractor],
     dismissals: &[crate::storage::pairing_dismissals::Dismissal],
@@ -405,29 +329,6 @@ fn pairing_dismissals_section(
         out.push('\n');
     }
     out
-}
-
-fn defense_summary_section(residual_dir: &std::path::Path) -> Result<String> {
-    let meta_stressors =
-        crate::storage::defense::meta_stressors::load(residual_dir).unwrap_or_default();
-
-    let mut out = String::from("## Defense ledger summary\n\n");
-    out.push_str(
-        "Defense-layer meta forces and artifacts — isolated from the main ledger (MS-/MA-/MP-). \
-         Route only vetted `defense/pitches/` artifacts to hostile channels; block raw walk internals.\n\n",
-    );
-    out.push_str("### Meta-stressors\n");
-    if meta_stressors.is_empty() {
-        out.push_str("none\n");
-    } else {
-        out.push_str("| shortname | description |\n");
-        out.push_str("|---|---|\n");
-        for s in &meta_stressors {
-            out.push_str(&format!("| {} | {} |\n", s.shortname, s.description));
-        }
-    }
-    out.push('\n');
-    Ok(out)
 }
 
 fn bootstrap_status_section(
@@ -838,36 +739,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn build_defense_walk_includes_defense_summary_excludes_main_meta_bleed() {
-        let dir = tempdir().unwrap();
-        let residual = dir.path().join("residual");
-        std::fs::create_dir_all(residual.join("defense")).unwrap();
-        std::fs::write(
-            residual.join("defense/meta-stressors.csv"),
-            "id,shortname,description\nMS-01,meta-only,Defense stressor\n",
-        )
-        .unwrap();
-        std::fs::write(
-            residual.join("stressors.csv"),
-            "id,shortname,description,naive_change,outcomes,attractor_id\n\
-S-01,main-only,Main ledger,,,A-01\n",
-        )
-        .unwrap();
-
-        let cfg = cfg_for(&residual);
-        let out = build(&cfg, "defense-walk").unwrap();
-        assert!(
-            out.contains("## Defense") || out.contains("defense summary") || out.contains("MS-01"),
-            "defense-walk skill-data must include defense ledger summary"
-        );
-        assert!(
-            !out.contains("main-only") && !out.contains("S-01"),
-            "defense-walk must exclude main-only meta bleed from stressors section, got: {}",
-            &out[..out.len().min(500)]
-        );
-    }
-
     fn seed_paired_ledger(dir: &std::path::Path) {
         for (id, name) in [
             ("A-01", "Powerful Model Availability"),
@@ -1051,241 +922,5 @@ S-01,main-only,Main ledger,,,A-01\n",
             !build(&cfg, "integrate").unwrap().contains(WT_HEADING),
             "sidecar disabled must omit the section"
         );
-    }
-
-    // persona-records: provenance note.
-    fn seed_forces_without_provenance(dir: &std::path::Path) {
-        for (id, short) in [("S-01", "one"), ("S-02", "two")] {
-            stressors::append(
-                dir,
-                stressors::Stressor {
-                    id: id.to_string(),
-                    shortname: short.to_string(),
-                    description: "d".to_string(),
-                    attractor_id: "A-01".to_string(),
-                    naive_change: "n".to_string(),
-                    outcomes: String::new(),
-                },
-            )
-            .unwrap();
-        }
-        crate::storage::purposes::append(
-            dir,
-            crate::storage::purposes::Purpose {
-                id: "P-01".to_string(),
-                shortname: "goal".to_string(),
-                description: "d".to_string(),
-                attractor_id: "A-01".to_string(),
-                naive_change: "n".to_string(),
-                outcomes: String::new(),
-            },
-        )
-        .unwrap();
-    }
-
-    fn write_provenance_rows(dir: &std::path::Path, rows: &str) {
-        std::fs::write(
-            dir.join("provenance.csv"),
-            format!("force_id,proposed_by,approved_by,personas\n{rows}"),
-        )
-        .unwrap();
-    }
-
-    #[test]
-    fn walks_report_forces_with_no_recorded_proposer() {
-        for skill in ["stressor-walk", "purpose-walk"] {
-            let dir = tempdir().unwrap();
-            let cfg = cfg_for(dir.path());
-            seed_forces_without_provenance(dir.path());
-            // S-01 recorded; S-02 has a row with empty proposer; P-01 has no row.
-            write_provenance_rows(dir.path(), "S-01,claude,operator,\nS-02,,operator,\n");
-            let out = build(&cfg, skill).unwrap();
-            assert!(out.contains("## Provenance"), "{skill}: got {out}");
-            assert!(
-                out.contains("2 forces have no recorded proposer"),
-                "{skill}: got {out}"
-            );
-        }
-    }
-
-    #[test]
-    fn walks_count_every_force_when_provenance_csv_is_absent() {
-        let dir = tempdir().unwrap();
-        let cfg = cfg_for(dir.path());
-        seed_forces_without_provenance(dir.path());
-        let out = build(&cfg, "stressor-walk").unwrap();
-        assert!(
-            out.contains("3 forces have no recorded proposer"),
-            "got {out}"
-        );
-    }
-
-    #[test]
-    fn provenance_note_is_omitted_once_every_proposer_is_recorded() {
-        let dir = tempdir().unwrap();
-        let cfg = cfg_for(dir.path());
-        seed_forces_without_provenance(dir.path());
-        let before = build(&cfg, "stressor-walk").unwrap();
-        assert!(before.contains("## Provenance"), "precondition: {before}");
-        write_provenance_rows(
-            dir.path(),
-            "S-01,claude,operator,\nS-02,claude,operator,\nP-01,operator,operator,\n",
-        );
-        for skill in ["stressor-walk", "purpose-walk"] {
-            let out = build(&cfg, skill).unwrap();
-            assert!(!out.contains("## Provenance"), "{skill}: got {out}");
-            assert!(!out.contains("no recorded proposer"), "{skill}: got {out}");
-        }
-    }
-
-    // persona-instantiation: table and notes.
-    fn section(out: &str, heading: &str) -> String {
-        let Some(start) = out.find(heading) else {
-            return String::new();
-        };
-        let rest = &out[start..];
-        match rest[heading.len()..].find("\n## ") {
-            Some(end) => rest[..heading.len() + end].to_string(),
-            None => rest.to_string(),
-        }
-    }
-
-    /// Non-table, non-heading lines of a section: the advisory notes.
-    fn note_lines(section: &str) -> Vec<String> {
-        section
-            .lines()
-            .skip(1)
-            .filter(|l| !l.trim().is_empty() && !l.starts_with('|'))
-            .map(|l| l.to_string())
-            .collect()
-    }
-
-    fn add_instantiated_persona(
-        dir: &std::path::Path,
-        name: &str,
-        fields: Option<(&str, &str, &str, &str)>,
-    ) {
-        let mut persona = crate::storage::personas::Persona {
-            name: name.to_string(),
-            role: "r".to_string(),
-            ..Default::default()
-        };
-        if let Some((model, family, standing, context)) = fields {
-            persona.model = Some(model.to_string());
-            persona.vendor_family = Some(family.to_string());
-            persona.standing = Some(standing.to_string());
-            persona.context = Some(context.to_string());
-        }
-        crate::storage::personas::create(dir, persona).unwrap();
-    }
-
-    /// Persona files written directly so these tests do not depend on `create`.
-    fn write_persona_file(dir: &std::path::Path, name: &str, extra_front_matter: &str) {
-        std::fs::create_dir_all(dir.join("personas")).unwrap();
-        std::fs::write(
-            dir.join("personas").join(format!("{name}.md")),
-            format!("---\nrole: \"r\"\nconcerns: \"\"\ndesires: \"\"\n{extra_front_matter}---\n"),
-        )
-        .unwrap();
-    }
-
-    #[test]
-    fn stressor_walk_lists_persona_instantiation_table_with_dashes_for_unset() {
-        let dir = tempdir().unwrap();
-        let cfg = cfg_for(dir.path());
-        write_persona_file(
-            dir.path(),
-            "alice",
-            "model: \"opus\"\nvendor_family: \"anthropic\"\nstanding: \"devil's-advocate\"\ncontext: \"isolated\"\n",
-        );
-        write_persona_file(dir.path(), "bob", "");
-        let out = build(&cfg, "stressor-walk").unwrap();
-        let sec = section(&out, "## Persona instantiation");
-        assert!(!sec.is_empty(), "missing section, got {out}");
-        assert!(
-            sec.contains("| name | model | vendor_family | standing | context |"),
-            "got {sec}"
-        );
-        assert!(
-            sec.contains("| alice | opus | anthropic | devil's-advocate | isolated |"),
-            "got {sec}"
-        );
-        assert!(sec.contains("| bob | — | — | — | — |"), "got {sec}");
-    }
-
-    #[test]
-    fn instantiation_notes_ask_for_devils_advocate_when_none_has_the_standing() {
-        let dir = tempdir().unwrap();
-        let cfg = cfg_for(dir.path());
-        write_persona_file(
-            dir.path(),
-            "alice",
-            "standing: \"skeptic\"\ncontext: \"isolated\"\n",
-        );
-        let out = build(&cfg, "stressor-walk").unwrap();
-        let notes = note_lines(&section(&out, "## Persona instantiation"));
-        assert!(
-            notes.iter().any(|l| l.contains("devil's-advocate")),
-            "got {notes:?}"
-        );
-        assert!(
-            !notes.iter().any(|l| l.contains("isolated subagent")),
-            "all personas isolated, got {notes:?}"
-        );
-    }
-
-    #[test]
-    fn instantiation_notes_ask_for_isolated_subagents_when_context_inline_or_unset() {
-        let dir = tempdir().unwrap();
-        let cfg = cfg_for(dir.path());
-        write_persona_file(
-            dir.path(),
-            "alice",
-            "standing: \"devil's-advocate\"\ncontext: \"isolated\"\n",
-        );
-        write_persona_file(dir.path(), "bob", "context: \"inline\"\n");
-        write_persona_file(dir.path(), "carol", "");
-        let out = build(&cfg, "stressor-walk").unwrap();
-        let notes = note_lines(&section(&out, "## Persona instantiation"));
-        assert!(
-            notes.iter().any(|l| l.contains("isolated subagent")),
-            "got {notes:?}"
-        );
-        assert!(
-            !notes.iter().any(|l| l.contains("devil's-advocate")),
-            "alice has the standing, got {notes:?}"
-        );
-    }
-
-    #[test]
-    fn instantiation_has_no_notes_when_covered() {
-        let dir = tempdir().unwrap();
-        let cfg = cfg_for(dir.path());
-        add_instantiated_persona(
-            dir.path(),
-            "alice",
-            Some(("opus", "anthropic", "devil's-advocate", "isolated")),
-        );
-        let out = build(&cfg, "stressor-walk").unwrap();
-        let sec = section(&out, "## Persona instantiation");
-        assert!(!sec.is_empty(), "missing section, got {out}");
-        assert!(note_lines(&sec).is_empty(), "got {sec}");
-    }
-
-    #[test]
-    fn provenance_section_counts_and_is_silent_at_zero() {
-        assert_eq!(provenance_section(0), None);
-        let one = provenance_section(1).unwrap();
-        assert!(
-            one.contains("1 force has no recorded proposer"),
-            "got {one}"
-        );
-        let many = provenance_section(4).unwrap();
-        assert!(many.starts_with("## Provenance\n"), "got {many}");
-        assert!(
-            many.contains("4 forces have no recorded proposer"),
-            "got {many}"
-        );
-        assert!(many.contains("--proposed-by"), "got {many}");
     }
 }

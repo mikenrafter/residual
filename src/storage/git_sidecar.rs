@@ -1,4 +1,4 @@
-// @component: storage-git-sidecar, storage-branch-sync
+// @component: storage-git-sidecar
 //! Git sidecar branch storage — metadata on orphan branch, code on working branch.
 //!
 //! All writes to the sidecar branch(es) go through git plumbing (hash-object,
@@ -14,13 +14,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use crate::storage::branch_sync::{resolve_branch_name, worktree_branch_name, BRANCH_EDIT_MARKER};
 use crate::storage::config::parse_sidecar_section;
 use crate::storage::write_authorization::MARKER_FILE as WRITE_AUTH_MARKER_FILE;
-
-/// Written by `residual branch edit` in the config-host directory. It records the
-/// sidecar branch and every materialized metadata file that `branch save` must see.
-/// The marker is deliberately local state, never sidecar metadata.
-const BRANCH_EDIT_MARKER: &str = ".residual-branch-edit";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SidecarConfig {
@@ -175,7 +171,7 @@ pub fn discover_config(start: &Path) -> Result<ConfigDiscovery> {
     }
 }
 
-fn git(repo_root: &Path) -> Command {
+pub(super) fn git(repo_root: &Path) -> Command {
     let mut cmd = Command::new("git");
     cmd.current_dir(repo_root);
     cmd
@@ -184,7 +180,11 @@ fn git(repo_root: &Path) -> Command {
 /// Run a git subcommand and return trimmed stdout, bailing with stderr on failure.
 /// `index_file`, when set, scopes the call to a scratch index via `GIT_INDEX_FILE` —
 /// this is what lets plumbing operate without ever touching the repo's real index.
-fn git_capture(repo_root: &Path, args: &[&str], index_file: Option<&Path>) -> Result<String> {
+pub(super) fn git_capture(
+    repo_root: &Path,
+    args: &[&str],
+    index_file: Option<&Path>,
+) -> Result<String> {
     let mut cmd = git(repo_root);
     if let Some(idx) = index_file {
         cmd.env("GIT_INDEX_FILE", idx);
@@ -203,7 +203,7 @@ fn git_capture(repo_root: &Path, args: &[&str], index_file: Option<&Path>) -> Re
     Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 
-fn branch_exists(repo_root: &Path, branch: &str) -> Result<bool> {
+pub(super) fn branch_exists(repo_root: &Path, branch: &str) -> Result<bool> {
     let out = git(repo_root)
         .args(["rev-parse", "--verify", &format!("refs/heads/{branch}")])
         .output()
@@ -211,7 +211,7 @@ fn branch_exists(repo_root: &Path, branch: &str) -> Result<bool> {
     Ok(out.status.success())
 }
 
-fn current_branch(repo_root: &Path) -> Result<String> {
+pub(super) fn current_branch(repo_root: &Path) -> Result<String> {
     let out = git(repo_root)
         .args(["symbolic-ref", "--short", "HEAD"])
         .output()
@@ -222,7 +222,7 @@ fn current_branch(repo_root: &Path) -> Result<String> {
     Ok("main".to_string())
 }
 
-fn rev_parse(repo_root: &Path, rev: &str) -> Result<String> {
+pub(super) fn rev_parse(repo_root: &Path, rev: &str) -> Result<String> {
     git_capture(repo_root, &["rev-parse", "--verify", rev], None)
 }
 
@@ -255,7 +255,12 @@ fn write_tree(repo_root: &Path, index_file: &Path) -> Result<String> {
     git_capture(repo_root, &["write-tree"], Some(index_file))
 }
 
-fn commit_tree(repo_root: &Path, tree: &str, parents: &[&str], message: &str) -> Result<String> {
+pub(super) fn commit_tree(
+    repo_root: &Path,
+    tree: &str,
+    parents: &[&str],
+    message: &str,
+) -> Result<String> {
     let mut args: Vec<&str> = vec!["commit-tree", tree];
     for p in parents {
         args.push("-p");
@@ -267,13 +272,18 @@ fn commit_tree(repo_root: &Path, tree: &str, parents: &[&str], message: &str) ->
 }
 
 /// Compare-and-swap ref update: `old_sha` of `""` asserts the ref must not yet exist.
-fn update_ref(repo_root: &Path, branch: &str, new_sha: &str, old_sha: &str) -> Result<()> {
+pub(super) fn update_ref(
+    repo_root: &Path,
+    branch: &str,
+    new_sha: &str,
+    old_sha: &str,
+) -> Result<()> {
     let refname = format!("refs/heads/{branch}");
     git_capture(repo_root, &["update-ref", &refname, new_sha, old_sha], None)?;
     Ok(())
 }
 
-fn push_branch(repo_root: &Path, remote: &str, branch: &str) -> Result<()> {
+pub(super) fn push_branch(repo_root: &Path, remote: &str, branch: &str) -> Result<()> {
     let out = git(repo_root)
         .args(["push", remote, branch])
         .output()
@@ -318,7 +328,7 @@ fn stage_dir(
 
 /// Create the sidecar branch's first commit purely via plumbing — no checkout, no
 /// working-tree interaction, so a failure here can never leave the repo mid-switch.
-fn bootstrap_sidecar_branch(repo_root: &Path, branch: &str) -> Result<()> {
+pub(super) fn bootstrap_sidecar_branch(repo_root: &Path, branch: &str) -> Result<()> {
     let header_path = scratch_path(repo_root, "bootstrap-csv")?;
     std::fs::write(
         &header_path,
@@ -341,7 +351,7 @@ fn bootstrap_sidecar_branch(repo_root: &Path, branch: &str) -> Result<()> {
 /// Materialize a read-only snapshot of `branch`'s `residual/` tree into a scratch
 /// directory under the git dir. Read-only from git's perspective (`ls-tree`/`show`) — never
 /// touches the working tree or index.
-fn materialize_branch_tree(repo_root: &Path, branch: &str) -> Result<PathBuf> {
+pub(super) fn materialize_branch_tree(repo_root: &Path, branch: &str) -> Result<PathBuf> {
     if !branch_exists(repo_root, branch)? {
         bootstrap_sidecar_branch(repo_root, branch)?;
     }
@@ -383,7 +393,7 @@ fn materialize_branch_tree(repo_root: &Path, branch: &str) -> Result<PathBuf> {
     Ok(checkout)
 }
 
-fn copy_dir_all(src: &Path, dst: &Path) -> Result<()> {
+pub(super) fn copy_dir_all(src: &Path, dst: &Path) -> Result<()> {
     std::fs::create_dir_all(dst)?;
     for entry in std::fs::read_dir(src)? {
         let entry = entry?;
@@ -399,7 +409,7 @@ fn copy_dir_all(src: &Path, dst: &Path) -> Result<()> {
     Ok(())
 }
 
-fn metadata_files(root: &Path) -> Result<Vec<PathBuf>> {
+pub(super) fn metadata_files(root: &Path) -> Result<Vec<PathBuf>> {
     fn visit(root: &Path, dir: &Path, files: &mut Vec<PathBuf>) -> Result<()> {
         for entry in
             std::fs::read_dir(dir).with_context(|| format!("read_dir {}", dir.display()))?
@@ -425,71 +435,6 @@ fn metadata_files(root: &Path) -> Result<Vec<PathBuf>> {
     visit(root, root, &mut files)?;
     files.sort();
     Ok(files)
-}
-
-fn write_branch_edit_marker(
-    dest_residual_dir: &Path,
-    branch: &str,
-    files: &[PathBuf],
-) -> Result<()> {
-    let mut marker = format!("branch={branch}\n");
-    for file in files {
-        marker.push_str(
-            file.to_str()
-                .with_context(|| format!("non-utf8 metadata path {}", file.display()))?,
-        );
-        marker.push('\n');
-    }
-    std::fs::write(dest_residual_dir.join(BRANCH_EDIT_MARKER), marker).with_context(|| {
-        format!(
-            "write branch-edit marker in {}",
-            dest_residual_dir.display()
-        )
-    })
-}
-
-fn validate_branch_edit_marker(dest_residual_dir: &Path, branch: &str) -> Result<()> {
-    let marker_path = dest_residual_dir.join(BRANCH_EDIT_MARKER);
-    let marker = std::fs::read_to_string(&marker_path).with_context(|| {
-        format!(
-            "residual branch save requires `residual branch edit` first; missing {}",
-            marker_path.display()
-        )
-    })?;
-    let mut lines = marker.lines();
-    let recorded_branch = lines
-        .next()
-        .and_then(|line| line.strip_prefix("branch="))
-        .context("invalid residual branch-edit marker; rerun `residual branch edit`")?;
-    if recorded_branch != branch {
-        bail!(
-            "residual branch save is for '{branch}', but the materialized metadata came from '{recorded_branch}'; rerun `residual branch edit`"
-        );
-    }
-
-    let mut found_file = false;
-    for relative in lines.filter(|line| !line.is_empty()) {
-        let path = Path::new(relative);
-        if path.is_absolute()
-            || path
-                .components()
-                .any(|part| matches!(part, std::path::Component::ParentDir))
-        {
-            bail!("invalid residual branch-edit marker path '{relative}'; rerun `residual branch edit`");
-        }
-        found_file = true;
-        let full_path = dest_residual_dir.join(path);
-        if !full_path.is_file() {
-            bail!(
-                "residual branch save refuses incomplete metadata: '{}' is missing; rerun `residual branch edit`",
-                full_path.display()
-            );
-        }
-    }
-    if !found_file {
-        bail!("invalid residual branch-edit marker has no metadata files; rerun `residual branch edit`");
-    }
-    Ok(())
 }
 
 /// Commit a snapshot of `source_dir` (excluding top-level `exclude` entries) as the new
@@ -591,22 +536,7 @@ pub fn tag_scan_sources(repo_root: &Path, sidecar: &SidecarConfig) -> Result<(Pa
     Ok((code_root, meta_root))
 }
 
-fn split_branch_name(name: &str) -> (&str, &str) {
-    match name.rfind('/') {
-        Some(idx) => (&name[..idx], &name[idx..]),
-        None => ("", name),
-    }
-}
-
-/// Resolve a code branch name to its metadata branch name via `pattern`.
-pub fn resolve_branch_name(pattern: &str, working_branch: &str) -> String {
-    let (prefix, suffix) = split_branch_name(working_branch);
-    pattern
-        .replace("{prefix}", prefix)
-        .replace("{suffix}", suffix)
-}
-
-fn resolve_named_for_read(
+pub(super) fn resolve_named_for_read(
     repo_root: &Path,
     sidecar: &SidecarConfig,
     working_branch: &str,
@@ -622,7 +552,7 @@ fn resolve_named_for_read(
     }
 }
 
-fn resolve_named_for_write(
+pub(super) fn resolve_named_for_write(
     repo_root: &Path,
     sidecar: &SidecarConfig,
     working_branch: &str,
@@ -687,143 +617,6 @@ pub fn resolve_for_write(repo_root: &Path, sidecar: &SidecarConfig) -> Result<St
     Ok(wt_branch)
 }
 
-/// Fork a metadata branch for `target_branch` (default: current branch) from the trunk's
-/// tip. The only place a per-code-branch metadata branch gets created. Idempotent.
-pub fn branch_init(
-    repo_root: &Path,
-    sidecar: &SidecarConfig,
-    target_branch: Option<&str>,
-) -> Result<String> {
-    if !branch_exists(repo_root, &sidecar.branch)? {
-        bootstrap_sidecar_branch(repo_root, &sidecar.branch)?;
-    }
-    let working = match target_branch {
-        Some(b) => b.to_string(),
-        None => current_branch(repo_root)?,
-    };
-    let resolved = resolve_branch_name(&sidecar.branch_pattern, &working);
-    if resolved == sidecar.branch || branch_exists(repo_root, &resolved)? {
-        return Ok(resolved);
-    }
-    let trunk_sha = rev_parse(repo_root, &format!("refs/heads/{}", sidecar.branch))?;
-    update_ref(repo_root, &resolved, &trunk_sha, "")?;
-    Ok(resolved)
-}
-
-/// Materialize the current branch's metadata into `dest_residual_dir` for manual repair.
-/// Strict: requires a resolved metadata branch (`residual branch init` first).
-pub fn branch_edit(
-    repo_root: &Path,
-    sidecar: &SidecarConfig,
-    dest_residual_dir: &Path,
-) -> Result<String> {
-    let branch = resolve_for_write(repo_root, sidecar)?;
-    let materialized = materialize_branch_tree(repo_root, &branch)?;
-    std::fs::create_dir_all(dest_residual_dir)?;
-    copy_dir_all(&materialized, dest_residual_dir)?;
-    write_branch_edit_marker(dest_residual_dir, &branch, &metadata_files(&materialized)?)?;
-    Ok(branch)
-}
-
-/// Save hand-edited metadata from `src_residual_dir` back to the resolved metadata branch.
-pub fn branch_save(
-    repo_root: &Path,
-    sidecar: &SidecarConfig,
-    src_residual_dir: &Path,
-    commit_msg: &str,
-    push: bool,
-) -> Result<String> {
-    let branch = resolve_for_write(repo_root, sidecar)?;
-    validate_branch_edit_marker(src_residual_dir, &branch)?;
-    let message = if commit_msg.is_empty() {
-        "general - sidecar: manual branch save"
-    } else {
-        commit_msg
-    };
-    persist_metadata_to_branch(repo_root, &branch, src_residual_dir, message)?;
-    if push {
-        push_branch(repo_root, &sidecar.remote, &branch)?;
-    }
-    std::fs::remove_file(src_residual_dir.join(BRANCH_EDIT_MARKER)).with_context(|| {
-        format!(
-            "remove branch-edit marker from {}",
-            src_residual_dir.display()
-        )
-    })?;
-    Ok(branch)
-}
-
-/// Merge `from`'s metadata branch into `to`'s metadata branch (both resolved from code
-/// branch names), entirely via `git merge-tree --write-tree` — no checkout, so the
-/// working tree is never at risk regardless of outcome. `from` must resolve to an
-/// existing metadata branch (`residual branch init` first); `to` falls back to trunk
-/// when unresolved, since merging back into the trunk code branch needs no dedicated
-/// metadata branch of its own. On conflict, nothing is touched — resolve by checking
-/// out the sidecar branch manually (e.g. in a throwaway worktree) and merging there.
-pub fn branch_merge(
-    repo_root: &Path,
-    sidecar: &SidecarConfig,
-    from_working_branch: &str,
-    to_working_branch: &str,
-    commit_msg: Option<&str>,
-    push: bool,
-) -> Result<(String, String)> {
-    let from_branch = resolve_named_for_write(repo_root, sidecar, from_working_branch)?;
-    let to_branch = resolve_named_for_read(repo_root, sidecar, to_working_branch)?;
-    merge_metadata_branches(
-        repo_root,
-        sidecar,
-        &from_branch,
-        &to_branch,
-        commit_msg,
-        push,
-    )?;
-    Ok((from_branch, to_branch))
-}
-
-/// Merge metadata branch `from_branch` into `to_branch` via `git merge-tree --write-tree`
-/// and a two-parent commit; shared by `branch_merge` and `branch_merge_worktree`. On
-/// conflict nothing is touched.
-fn merge_metadata_branches(
-    repo_root: &Path,
-    sidecar: &SidecarConfig,
-    from_branch: &str,
-    to_branch: &str,
-    commit_msg: Option<&str>,
-    push: bool,
-) -> Result<()> {
-    let from_sha = rev_parse(repo_root, &format!("refs/heads/{from_branch}"))?;
-    let to_sha = rev_parse(repo_root, &format!("refs/heads/{to_branch}"))?;
-
-    let merge_out = git(repo_root)
-        .args(["merge-tree", "--write-tree", &to_sha, &from_sha])
-        .output()
-        .context("git merge-tree")?;
-    let stdout = String::from_utf8_lossy(&merge_out.stdout).to_string();
-    if !merge_out.status.success() {
-        bail!(
-            "merge {from_branch} into {to_branch} produced conflicts — nothing was changed; resolve manually (e.g. in a throwaway worktree on '{to_branch}') and re-run:\n{stdout}"
-        );
-    }
-    let merged_tree = stdout
-        .lines()
-        .next()
-        .context("empty git merge-tree output")?
-        .trim()
-        .to_string();
-
-    let message = commit_msg
-        .map(|m| m.to_string())
-        .unwrap_or_else(|| format!("general - sidecar: merge {from_branch} into {to_branch}"));
-    let new_commit = commit_tree(repo_root, &merged_tree, &[&to_sha, &from_sha], &message)?;
-    update_ref(repo_root, to_branch, &new_commit, &to_sha)?;
-
-    if push {
-        push_branch(repo_root, &sidecar.remote, to_branch)?;
-    }
-    Ok(())
-}
-
 /// Absolute per-worktree git dir (`git rev-parse --absolute-git-dir`): `<repo>/.git` in the
 /// main checkout, `<main>/.git/worktrees/<name>` in a linked worktree.
 pub fn git_dir(repo_root: &Path) -> Result<PathBuf> {
@@ -849,143 +642,6 @@ pub fn worktree_name(repo_root: &Path) -> Result<Option<String>> {
     Ok(dir
         .file_name()
         .map(|name| name.to_string_lossy().into_owned()))
-}
-
-/// `<base>--wt-<worktree>`: the per-worktree metadata branch forked from `base`.
-pub fn worktree_branch_name(base: &str, worktree: &str) -> String {
-    format!("{base}{WORKTREE_BRANCH_INFIX}{worktree}")
-}
-
-/// Separator between a base metadata branch and the worktree name.
-const WORKTREE_BRANCH_INFIX: &str = "--wt-";
-
-/// One per-worktree metadata branch (`<base>--wt-<worktree>`).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct WorktreeBranch {
-    pub branch: String,
-    pub base: String,
-    pub worktree: String,
-    /// The branch tip is an ancestor of the base tip (nothing left to merge).
-    pub merged: bool,
-}
-
-/// All local `*--wt-*` metadata branches, sorted by branch name.
-pub fn worktree_branches(
-    repo_root: &Path,
-    _sidecar: &SidecarConfig,
-) -> Result<Vec<WorktreeBranch>> {
-    let listing = git_capture(
-        repo_root,
-        &["for-each-ref", "--format=%(refname)", "refs/heads/"],
-        None,
-    )?;
-    let mut found = Vec::new();
-    for refname in listing.lines() {
-        let Some(branch) = refname.strip_prefix("refs/heads/") else {
-            continue;
-        };
-        let Some((base, worktree)) = branch.rsplit_once(WORKTREE_BRANCH_INFIX) else {
-            continue;
-        };
-        if base.is_empty() || worktree.is_empty() {
-            continue;
-        }
-        let merged = branch_exists(repo_root, base)? && is_ancestor(repo_root, branch, base)?;
-        found.push(WorktreeBranch {
-            branch: branch.to_string(),
-            base: base.to_string(),
-            worktree: worktree.to_string(),
-            merged,
-        });
-    }
-    found.sort_by(|a, b| a.branch.cmp(&b.branch));
-    Ok(found)
-}
-
-/// Whether the tip of `branch` is an ancestor of (or equal to) the tip of `of`.
-fn is_ancestor(repo_root: &Path, branch: &str, of: &str) -> Result<bool> {
-    let out = git(repo_root)
-        .args([
-            "merge-base",
-            "--is-ancestor",
-            &format!("refs/heads/{branch}"),
-            &format!("refs/heads/{of}"),
-        ])
-        .output()
-        .context("git merge-base --is-ancestor")?;
-    Ok(out.status.success())
-}
-
-/// Merge `<base>--wt-<worktree>` into its base via `merge-tree` plumbing. Returns
-/// `(from_branch, to_branch)`. Errors when no such worktree branch exists, or when several
-/// bases carry one for the same worktree name.
-pub fn branch_merge_worktree(
-    repo_root: &Path,
-    sidecar: &SidecarConfig,
-    worktree: &str,
-    commit_msg: Option<&str>,
-    push: bool,
-) -> Result<(String, String)> {
-    let mut matches: Vec<WorktreeBranch> = worktree_branches(repo_root, sidecar)?
-        .into_iter()
-        .filter(|b| b.worktree == worktree)
-        .collect();
-    let found = match matches.len() {
-        0 => bail!("no worktree metadata branch for worktree '{worktree}' (expected `<base>--wt-{worktree}`)"),
-        1 => matches.remove(0),
-        _ => bail!(
-            "worktree '{worktree}' has several metadata branches ({}); merge manually",
-            matches
-                .iter()
-                .map(|b| b.branch.as_str())
-                .collect::<Vec<_>>()
-                .join(", ")
-        ),
-    };
-    if !branch_exists(repo_root, &found.base)? {
-        bail!(
-            "base metadata branch '{}' for worktree '{worktree}' does not exist",
-            found.base
-        );
-    }
-    merge_metadata_branches(
-        repo_root,
-        sidecar,
-        &found.branch,
-        &found.base,
-        commit_msg,
-        push,
-    )?;
-    Ok((found.branch, found.base))
-}
-
-/// Mirror the latest commit into the current branch's resolved metadata branch, used by
-/// the post-commit hook. Silent no-op (`Ok(None)`) whenever there's nothing to sync:
-/// sidecar disabled, no hand-edit materialized via `branch_edit` in `config_host_dir`, or
-/// no metadata branch resolved for the current code branch (never creates one — that's
-/// `residual branch init`'s job alone).
-pub fn branch_sync_commit(
-    repo_root: &Path,
-    sidecar: &SidecarConfig,
-    config_host_dir: &Path,
-) -> Result<Option<String>> {
-    if !sidecar.enabled {
-        return Ok(None);
-    }
-    if !config_host_dir.join("stressors.csv").is_file() {
-        return Ok(None);
-    }
-    let branch = match resolve_for_write(repo_root, sidecar) {
-        Ok(b) => b,
-        Err(_) => return Ok(None),
-    };
-
-    let subject = git_capture(repo_root, &["log", "-1", "--pretty=%s"], None)?;
-    let short = git_capture(repo_root, &["rev-parse", "--short", "HEAD"], None)?;
-    let message = format!("{subject} ({short})");
-
-    persist_metadata_to_branch(repo_root, &branch, config_host_dir, &message)?;
-    Ok(Some(branch))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1030,6 +686,9 @@ pub fn check_working_tree_policy(
 /// Shared git fixtures for tests in this crate that need linked worktrees.
 #[cfg(test)]
 pub(crate) mod testutil {
+    use super::{
+        copy_dir_all, materialize_branch_tree, persist_metadata_to_branch, rev_parse, SidecarConfig,
+    };
     use std::path::{Path, PathBuf};
     use std::process::Command;
 
@@ -1083,15 +742,10 @@ pub(crate) mod testutil {
             .to_string_lossy()
             .into_owned()
     }
-}
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::process::Command;
-    use tempfile::tempdir;
+    pub const WT_DIR: &str = "feat-wt";
 
-    fn init_git_repo(path: &Path) {
+    pub fn init_git_repo(path: &Path) {
         Command::new("git")
             .args(["init", "-b", "main"])
             .current_dir(path)
@@ -1109,7 +763,7 @@ mod tests {
             .expect("git config name");
     }
 
-    fn commit_all(path: &Path, message: &str) {
+    pub fn commit_all(path: &Path, message: &str) {
         Command::new("git")
             .args(["add", "-A"])
             .current_dir(path)
@@ -1122,7 +776,7 @@ mod tests {
             .expect("git commit");
     }
 
-    fn checkout_new_branch(path: &Path, name: &str) {
+    pub fn checkout_new_branch(path: &Path, name: &str) {
         Command::new("git")
             .args(["checkout", "-b", name])
             .current_dir(path)
@@ -1130,13 +784,71 @@ mod tests {
             .expect("git checkout -b");
     }
 
-    fn branch_mode_sidecar() -> SidecarConfig {
+    pub fn branch_mode_sidecar() -> SidecarConfig {
         SidecarConfig {
             enabled: true,
             branch_mode: true,
             ..SidecarConfig::default()
         }
     }
+
+    pub fn wt_sidecar() -> SidecarConfig {
+        SidecarConfig {
+            enabled: true,
+            worktree_branch: true,
+            ..SidecarConfig::default()
+        }
+    }
+
+    pub fn plain_sidecar() -> SidecarConfig {
+        SidecarConfig {
+            enabled: true,
+            worktree_branch: false,
+            ..SidecarConfig::default()
+        }
+    }
+
+    /// Main checkout `<tmp>/repo` plus a linked worktree `<tmp>/feat-wt` on branch `wt-code`.
+    pub fn repo_with_worktree() -> (tempfile::TempDir, PathBuf, PathBuf) {
+        let dir = tempfile::tempdir().unwrap();
+        let base = dir.path().canonicalize().unwrap();
+        let repo = base.join("repo");
+        init_repo_with_commit(&repo);
+        let wt = base.join(WT_DIR);
+        add_worktree(&repo, &wt, "wt-code");
+        (dir, repo, wt)
+    }
+
+    pub fn tip(repo: &Path, branch: &str) -> String {
+        rev_parse(repo, &format!("refs/heads/{branch}")).unwrap()
+    }
+
+    pub fn wt_branches_listed(repo: &Path) -> String {
+        git_ok(repo, &["branch", "--list", "*--wt-*"])
+    }
+
+    /// Commit `<name>` with `content` onto `branch` using only main-checkout plumbing, so
+    /// fixture setup never depends on the behaviour under test.
+    pub fn commit_file_to_branch(repo: &Path, branch: &str, name: &str, content: &str) {
+        let tmp = tempfile::tempdir().unwrap();
+        let materialized = materialize_branch_tree(repo, branch).unwrap();
+        copy_dir_all(&materialized, tmp.path()).unwrap();
+        std::fs::write(tmp.path().join(name), content).unwrap();
+        persist_metadata_to_branch(repo, branch, tmp.path(), &format!("add {name}")).unwrap();
+    }
+
+    pub fn show_on_branch(repo: &Path, branch: &str, rel: &str) -> String {
+        git_ok(repo, &["show", &format!("{branch}:residual/{rel}")])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::testutil::*;
+    use super::*;
+    use crate::storage::branch_sync::branch_init;
+    use std::process::Command;
+    use tempfile::tempdir;
 
     #[test]
     fn discover_prefers_parent_dir_stealth_config_before_in_repo() {
@@ -1280,19 +992,6 @@ S-99,working-tree-only,stale,none,,A-01\n",
     }
 
     #[test]
-    fn resolve_branch_name_splits_on_last_slash_keeping_leading_slash_on_suffix() {
-        let resolved =
-            resolve_branch_name("residual/branch-{prefix}{suffix}", "super-cool-feature/poc");
-        assert_eq!(resolved, "residual/branch-super-cool-feature/poc");
-    }
-
-    #[test]
-    fn resolve_branch_name_with_no_slash_puts_whole_name_in_suffix() {
-        let resolved = resolve_branch_name("meta/{prefix}{suffix}", "main");
-        assert_eq!(resolved, "meta/main");
-    }
-
-    #[test]
     fn resolve_for_read_falls_back_to_trunk_when_target_branch_missing() {
         let dir = tempdir().unwrap();
         let repo = dir.path().join("repo");
@@ -1350,321 +1049,7 @@ S-99,working-tree-only,stale,none,,A-01\n",
         );
     }
 
-    #[test]
-    fn branch_init_forks_from_trunk_tip_and_is_idempotent() {
-        let dir = tempdir().unwrap();
-        let repo = dir.path().join("repo");
-        std::fs::create_dir_all(&repo).unwrap();
-        init_git_repo(&repo);
-        std::fs::write(repo.join("f"), "x").unwrap();
-        commit_all(&repo, "init");
-        checkout_new_branch(&repo, "feature/x");
-
-        let sidecar = branch_mode_sidecar();
-        let first = branch_init(&repo, &sidecar, None).unwrap();
-        assert_eq!(first, "residual/branch-feature/x");
-
-        // Forked from trunk tip: the trunk's bootstrap content is already present.
-        let trunk_tip = rev_parse(&repo, &format!("refs/heads/{}", sidecar.branch)).unwrap();
-        let forked_tip = rev_parse(&repo, &format!("refs/heads/{first}")).unwrap();
-        assert_eq!(trunk_tip, forked_tip);
-
-        let second = branch_init(&repo, &sidecar, None).unwrap();
-        assert_eq!(second, first, "branch_init must be idempotent");
-
-        // Never touches the primary checkout.
-        assert_eq!(current_branch(&repo).unwrap(), "feature/x");
-    }
-
-    #[test]
-    fn branch_edit_then_save_round_trips_and_never_writes_config_toml_to_sidecar() {
-        let dir = tempdir().unwrap();
-        let repo = dir.path().join("repo");
-        std::fs::create_dir_all(&repo).unwrap();
-        init_git_repo(&repo);
-        std::fs::write(repo.join("f"), "x").unwrap();
-        commit_all(&repo, "init");
-        checkout_new_branch(&repo, "feature/x");
-
-        let sidecar = branch_mode_sidecar();
-        branch_init(&repo, &sidecar, None).unwrap();
-
-        let dest = repo.join("residual");
-        std::fs::create_dir_all(&dest).unwrap();
-        std::fs::write(dest.join("config.toml"), "format_version = \"v4\"\n").unwrap();
-        branch_edit(&repo, &sidecar, &dest).unwrap();
-        assert!(
-            dest.join("config.toml").is_file(),
-            "branch_edit must not clobber an existing config.toml pointer"
-        );
-
-        std::fs::write(
-            dest.join("stressors.csv"),
-            "id,shortname,description,naive_change,outcomes,attractor_id\nS-01,x,d,n,o,A-01\n",
-        )
-        .unwrap();
-        branch_save(&repo, &sidecar, &dest, "feature edit", false).unwrap();
-
-        assert!(
-            !dest.join(BRANCH_EDIT_MARKER).exists(),
-            "a successful save consumes the edit marker so another save requires a fresh edit"
-        );
-
-        let materialized = materialize_branch_tree(&repo, "residual/branch-feature/x").unwrap();
-        let saved = std::fs::read_to_string(materialized.join("stressors.csv")).unwrap();
-        assert!(saved.contains("S-01"));
-        assert!(
-            !materialized.join("config.toml").exists(),
-            "config.toml must never land on the sidecar branch"
-        );
-
-        // No checkout ever happened.
-        assert_eq!(current_branch(&repo).unwrap(), "feature/x");
-        assert!(
-            repo.join("f").exists(),
-            "primary working tree must be untouched"
-        );
-    }
-
-    #[test]
-    fn branch_save_requires_branch_edit_and_complete_metadata() {
-        let dir = tempdir().unwrap();
-        let repo = dir.path().join("repo");
-        std::fs::create_dir_all(&repo).unwrap();
-        init_git_repo(&repo);
-        std::fs::write(repo.join("f"), "x").unwrap();
-        commit_all(&repo, "init");
-        checkout_new_branch(&repo, "feature/x");
-
-        let sidecar = branch_mode_sidecar();
-        let branch = branch_init(&repo, &sidecar, None).unwrap();
-        let before = rev_parse(&repo, &format!("refs/heads/{branch}")).unwrap();
-        let dest = repo.join("residual");
-        std::fs::create_dir_all(&dest).unwrap();
-
-        let missing_edit = branch_save(&repo, &sidecar, &dest, "save", false).unwrap_err();
-        assert!(missing_edit.to_string().contains("branch edit"));
-        assert_eq!(
-            rev_parse(&repo, &format!("refs/heads/{branch}")).unwrap(),
-            before,
-            "save without edit must not move the metadata branch"
-        );
-
-        branch_edit(&repo, &sidecar, &dest).unwrap();
-        std::fs::remove_file(dest.join("stressors.csv")).unwrap();
-        let incomplete = branch_save(&repo, &sidecar, &dest, "save", false).unwrap_err();
-        assert!(incomplete.to_string().contains("incomplete metadata"));
-        assert_eq!(
-            rev_parse(&repo, &format!("refs/heads/{branch}")).unwrap(),
-            before,
-            "save with a missing materialized file must not move the metadata branch"
-        );
-    }
-
-    #[test]
-    fn branch_sync_commit_is_noop_without_a_hand_edit_marker() {
-        let dir = tempdir().unwrap();
-        let repo = dir.path().join("repo");
-        std::fs::create_dir_all(&repo).unwrap();
-        init_git_repo(&repo);
-        std::fs::write(repo.join("f"), "x").unwrap();
-        commit_all(&repo, "init");
-
-        let sidecar = SidecarConfig {
-            enabled: true,
-            ..SidecarConfig::default()
-        };
-        let result = branch_sync_commit(&repo, &sidecar, &repo.join("residual")).unwrap();
-        assert_eq!(
-            result, None,
-            "sync-commit must no-op without a materialized hand-edit"
-        );
-    }
-
-    #[test]
-    fn branch_sync_commit_tags_message_with_subject_and_short_hash() {
-        let dir = tempdir().unwrap();
-        let repo = dir.path().join("repo");
-        std::fs::create_dir_all(&repo).unwrap();
-        init_git_repo(&repo);
-        std::fs::write(repo.join("f"), "x").unwrap();
-        commit_all(&repo, "init");
-        checkout_new_branch(&repo, "feature/x");
-
-        let sidecar = branch_mode_sidecar();
-        branch_init(&repo, &sidecar, None).unwrap();
-
-        let dest = repo.join("residual");
-        std::fs::create_dir_all(&dest).unwrap();
-        branch_edit(&repo, &sidecar, &dest).unwrap();
-        std::fs::write(
-            dest.join("stressors.csv"),
-            "id,shortname,description,naive_change,outcomes,attractor_id\nS-02,y,d,n,o,A-01\n",
-        )
-        .unwrap();
-        std::fs::write(repo.join("g"), "y").unwrap();
-        commit_all(&repo, "add stressor by hand");
-
-        let branch = branch_sync_commit(&repo, &sidecar, &dest).unwrap().unwrap();
-        assert_eq!(branch, "residual/branch-feature/x");
-
-        let log = git_capture(&repo, &["log", "-1", "--pretty=%s", &branch], None).unwrap();
-        assert!(
-            log.contains("add stressor by hand"),
-            "sync commit message must include the working-branch commit title, got: {log}"
-        );
-    }
-
-    #[test]
-    fn branch_merge_folds_from_branch_into_to_branch_without_touching_working_tree() {
-        let dir = tempdir().unwrap();
-        let repo = dir.path().join("repo");
-        std::fs::create_dir_all(&repo).unwrap();
-        init_git_repo(&repo);
-        std::fs::write(repo.join("f"), "x").unwrap();
-        commit_all(&repo, "init");
-        checkout_new_branch(&repo, "feature/x");
-
-        let sidecar = branch_mode_sidecar();
-        let feature_branch = branch_init(&repo, &sidecar, None).unwrap();
-
-        let dest = repo.join("residual");
-        std::fs::create_dir_all(&dest).unwrap();
-        branch_edit(&repo, &sidecar, &dest).unwrap();
-        std::fs::write(
-            dest.join("stressors.csv"),
-            "id,shortname,description,naive_change,outcomes,attractor_id\nS-01,x,d,n,o,A-01\n",
-        )
-        .unwrap();
-        branch_save(&repo, &sidecar, &dest, "feature edit", false).unwrap();
-
-        let (from, to) = branch_merge(&repo, &sidecar, "feature/x", "main", None, false).unwrap();
-        assert_eq!(from, feature_branch);
-        assert_eq!(to, sidecar.branch);
-
-        let current = current_branch(&repo).unwrap();
-        assert_eq!(
-            current, "feature/x",
-            "merge must never touch the primary checkout"
-        );
-        assert!(
-            repo.join("f").exists(),
-            "primary working tree must be untouched"
-        );
-
-        let merged = std::fs::read_to_string(
-            materialize_branch_tree(&repo, &sidecar.branch)
-                .unwrap()
-                .join("stressors.csv"),
-        )
-        .unwrap();
-        assert!(
-            merged.contains("S-01"),
-            "merge must fold the feature branch's metadata into trunk"
-        );
-    }
-
-    #[test]
-    fn branch_merge_conflict_leaves_both_branches_untouched() {
-        let dir = tempdir().unwrap();
-        let repo = dir.path().join("repo");
-        std::fs::create_dir_all(&repo).unwrap();
-        init_git_repo(&repo);
-        std::fs::write(repo.join("f"), "x").unwrap();
-        commit_all(&repo, "init");
-        checkout_new_branch(&repo, "feature/x");
-
-        let sidecar = branch_mode_sidecar();
-        branch_init(&repo, &sidecar, None).unwrap();
-        let dest = repo.join("residual");
-        std::fs::create_dir_all(&dest).unwrap();
-        branch_edit(&repo, &sidecar, &dest).unwrap();
-        std::fs::write(dest.join("stressors.csv"), "conflicting content a\n").unwrap();
-        branch_save(&repo, &sidecar, &dest, "feature edit", false).unwrap();
-
-        // Diverge trunk itself so the merge actually conflicts.
-        let trunk_dest = repo.join("residual-trunk-edit");
-        std::fs::create_dir_all(&trunk_dest).unwrap();
-        let trunk_materialized = materialize_branch_tree(&repo, &sidecar.branch).unwrap();
-        copy_dir_all(&trunk_materialized, &trunk_dest).unwrap();
-        std::fs::write(trunk_dest.join("stressors.csv"), "conflicting content b\n").unwrap();
-        persist_metadata_to_branch(&repo, &sidecar.branch, &trunk_dest, "trunk edit").unwrap();
-
-        let trunk_before = rev_parse(&repo, &format!("refs/heads/{}", sidecar.branch)).unwrap();
-        let feature_before = rev_parse(&repo, "refs/heads/residual/branch-feature/x").unwrap();
-
-        let err = branch_merge(&repo, &sidecar, "feature/x", "main", None, false).unwrap_err();
-        assert!(err.to_string().contains("conflict"));
-
-        let trunk_after = rev_parse(&repo, &format!("refs/heads/{}", sidecar.branch)).unwrap();
-        let feature_after = rev_parse(&repo, "refs/heads/residual/branch-feature/x").unwrap();
-        assert_eq!(
-            trunk_before, trunk_after,
-            "conflict must not move the trunk ref"
-        );
-        assert_eq!(
-            feature_before, feature_after,
-            "conflict must not move the feature ref"
-        );
-        assert_eq!(current_branch(&repo).unwrap(), "feature/x");
-    }
-
     // ---- S-76 worktree-metadata-split ----
-
-    use super::testutil::{
-        add_worktree, git_ok, init_repo_with_commit, raw_git_dir, raw_worktree_name,
-    };
-
-    const WT_DIR: &str = "feat-wt";
-
-    fn wt_sidecar() -> SidecarConfig {
-        SidecarConfig {
-            enabled: true,
-            worktree_branch: true,
-            ..SidecarConfig::default()
-        }
-    }
-
-    fn plain_sidecar() -> SidecarConfig {
-        SidecarConfig {
-            enabled: true,
-            worktree_branch: false,
-            ..SidecarConfig::default()
-        }
-    }
-
-    /// Main checkout `<tmp>/repo` plus a linked worktree `<tmp>/feat-wt` on branch `wt-code`.
-    fn repo_with_worktree() -> (tempfile::TempDir, PathBuf, PathBuf) {
-        let dir = tempdir().unwrap();
-        let base = dir.path().canonicalize().unwrap();
-        let repo = base.join("repo");
-        init_repo_with_commit(&repo);
-        let wt = base.join(WT_DIR);
-        add_worktree(&repo, &wt, "wt-code");
-        (dir, repo, wt)
-    }
-
-    fn tip(repo: &Path, branch: &str) -> String {
-        rev_parse(repo, &format!("refs/heads/{branch}")).unwrap()
-    }
-
-    fn wt_branches_listed(repo: &Path) -> String {
-        git_ok(repo, &["branch", "--list", "*--wt-*"])
-    }
-
-    /// Commit `<name>` with `content` onto `branch` using only main-checkout plumbing, so
-    /// fixture setup never depends on the behaviour under test.
-    fn commit_file_to_branch(repo: &Path, branch: &str, name: &str, content: &str) {
-        let tmp = tempdir().unwrap();
-        let materialized = materialize_branch_tree(repo, branch).unwrap();
-        copy_dir_all(&materialized, tmp.path()).unwrap();
-        std::fs::write(tmp.path().join(name), content).unwrap();
-        persist_metadata_to_branch(repo, branch, tmp.path(), &format!("add {name}")).unwrap();
-    }
-
-    fn show_on_branch(repo: &Path, branch: &str, rel: &str) -> String {
-        git_ok(repo, &["show", &format!("{branch}:residual/{rel}")])
-    }
 
     // -- A: git dir resolution --
 
@@ -1810,18 +1195,6 @@ S-99,working-tree-only,stale,none,,A-01\n",
     }
 
     // -- D: worktree_branch_name --
-
-    #[test]
-    fn worktree_branch_name_appends_wt_suffix_to_base() {
-        assert_eq!(
-            worktree_branch_name("residual/metadata", "feature-x"),
-            "residual/metadata--wt-feature-x"
-        );
-        assert_eq!(
-            worktree_branch_name("residual/branch-feature/x", "wt1"),
-            "residual/branch-feature/x--wt-wt1"
-        );
-    }
 
     // -- E: resolution --
 
@@ -1995,139 +1368,5 @@ S-99,working-tree-only,stale,none,,A-01\n",
 
     // -- F: listing --
 
-    #[test]
-    fn worktree_branches_lists_wt_refs_with_base_worktree_and_merged_sorted_by_branch() {
-        let dir = tempdir().unwrap();
-        let repo = dir.path().join("repo");
-        init_repo_with_commit(&repo);
-        let sc = SidecarConfig {
-            branch_mode: true,
-            ..wt_sidecar()
-        };
-        bootstrap_sidecar_branch(&repo, &sc.branch).unwrap();
-        let x_base = branch_init(&repo, &sc, Some("x")).unwrap();
-        assert_eq!(x_base, "residual/branch-x");
-        let trunk_tip = tip(&repo, &sc.branch);
-
-        update_ref(&repo, "residual/metadata--wt-b", &trunk_tip, "").unwrap();
-        commit_file_to_branch(&repo, "residual/metadata--wt-b", "b.csv", "1\n");
-        update_ref(&repo, "residual/branch-x--wt-a", &tip(&repo, &x_base), "").unwrap();
-        update_ref(&repo, "residual/other", &trunk_tip, "").unwrap();
-
-        let got = worktree_branches(&repo, &sc).unwrap();
-        assert_eq!(
-            got,
-            vec![
-                WorktreeBranch {
-                    branch: "residual/branch-x--wt-a".into(),
-                    base: "residual/branch-x".into(),
-                    worktree: "a".into(),
-                    merged: true,
-                },
-                WorktreeBranch {
-                    branch: "residual/metadata--wt-b".into(),
-                    base: "residual/metadata".into(),
-                    worktree: "b".into(),
-                    merged: false,
-                },
-            ]
-        );
-    }
-
-    #[test]
-    fn worktree_branches_is_empty_when_no_worktree_branch_exists() {
-        let dir = tempdir().unwrap();
-        let repo = dir.path().join("repo");
-        init_repo_with_commit(&repo);
-        let sc = wt_sidecar();
-        bootstrap_sidecar_branch(&repo, &sc.branch).unwrap();
-        assert_eq!(worktree_branches(&repo, &sc).unwrap(), vec![]);
-    }
-
     // -- G: merge --
-
-    #[test]
-    fn branch_merge_worktree_folds_worktree_branch_into_base_from_the_main_checkout() {
-        let (_d, repo, wt) = repo_with_worktree();
-        let sc = wt_sidecar();
-        bootstrap_sidecar_branch(&repo, &sc.branch).unwrap();
-        let wb = format!("residual/metadata--wt-{WT_DIR}");
-        update_ref(&repo, &wb, &tip(&repo, &sc.branch), "").unwrap();
-        commit_file_to_branch(&repo, &wb, "wt-only.csv", "1\n");
-        assert!(!worktree_branches(&repo, &sc).unwrap()[0].merged);
-
-        let (from, to) =
-            branch_merge_worktree(&repo, &sc, WT_DIR, Some("fold wt in"), false).unwrap();
-        assert_eq!(from, wb);
-        assert_eq!(to, sc.branch);
-        assert_eq!(show_on_branch(&repo, &sc.branch, "wt-only.csv"), "1");
-        assert_eq!(
-            git_ok(&repo, &["log", "-1", "--pretty=%s", &sc.branch]),
-            "fold wt in"
-        );
-
-        let listed = worktree_branches(&repo, &sc).unwrap();
-        assert_eq!(listed.len(), 1);
-        assert!(
-            listed[0].merged,
-            "after merge the worktree branch is merged"
-        );
-
-        assert_eq!(current_branch(&repo).unwrap(), "main");
-        assert_eq!(current_branch(&wt).unwrap(), "wt-code");
-    }
-
-    #[test]
-    fn branch_merge_worktree_merges_into_the_branch_mode_base() {
-        let (_d, repo, _wt) = repo_with_worktree();
-        let sc = SidecarConfig {
-            branch_mode: true,
-            ..wt_sidecar()
-        };
-        let base = branch_init(&repo, &sc, Some("wt-code")).unwrap();
-        let trunk_tip = tip(&repo, &sc.branch);
-        let wb = format!("{base}--wt-{WT_DIR}");
-        update_ref(&repo, &wb, &tip(&repo, &base), "").unwrap();
-        commit_file_to_branch(&repo, &wb, "wt-only.csv", "1\n");
-
-        let (from, to) = branch_merge_worktree(&repo, &sc, WT_DIR, None, false).unwrap();
-        assert_eq!(from, wb);
-        assert_eq!(to, base);
-        assert_eq!(show_on_branch(&repo, &base, "wt-only.csv"), "1");
-        assert_eq!(tip(&repo, &sc.branch), trunk_tip, "trunk must not move");
-    }
-
-    #[test]
-    fn branch_merge_worktree_errors_naming_a_missing_worktree_branch() {
-        let (_d, repo, _wt) = repo_with_worktree();
-        let sc = wt_sidecar();
-        bootstrap_sidecar_branch(&repo, &sc.branch).unwrap();
-        let err = branch_merge_worktree(&repo, &sc, "no-such-wt", None, false).unwrap_err();
-        let msg = err.to_string();
-        assert!(
-            msg.contains("no-such-wt"),
-            "error must name the worktree, got: {msg}"
-        );
-        assert!(
-            !msg.contains("unimplemented"),
-            "error must be a real missing-branch error, got: {msg}"
-        );
-    }
-
-    #[test]
-    fn branch_merge_worktree_conflict_leaves_both_branches_untouched() {
-        let (_d, repo, _wt) = repo_with_worktree();
-        let sc = wt_sidecar();
-        bootstrap_sidecar_branch(&repo, &sc.branch).unwrap();
-        let wb = format!("residual/metadata--wt-{WT_DIR}");
-        update_ref(&repo, &wb, &tip(&repo, &sc.branch), "").unwrap();
-        commit_file_to_branch(&repo, &sc.branch, "clash.csv", "trunk\n");
-        commit_file_to_branch(&repo, &wb, "clash.csv", "worktree\n");
-        let (trunk_before, wb_before) = (tip(&repo, &sc.branch), tip(&repo, &wb));
-
-        let err = branch_merge_worktree(&repo, &sc, WT_DIR, None, false).unwrap_err();
-        assert!(err.to_string().contains("conflict"), "got: {err}");
-        assert_eq!(tip(&repo, &sc.branch), trunk_before);
-        assert_eq!(tip(&repo, &wb), wb_before);
-    }
 }

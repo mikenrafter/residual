@@ -352,20 +352,17 @@ fn merge_defense(section: &mut DefenseSection, dir: &Path, source: RecordSource)
 
     upsert_string_list(
         &mut section.personas,
-        &defense::artifacts::list_personas(dir)?,
+        &defense::personas::list_personas(dir)?,
     );
     upsert_string_list(
         &mut section.strategies,
-        &defense::artifacts::list_strategies(dir)?,
+        &defense::strategy::list_strategies(dir)?,
     );
     upsert_string_list(
         &mut section.progress,
-        &defense::artifacts::list_progress(dir)?,
+        &defense::progress::list_progress(dir)?,
     );
-    upsert_string_list(
-        &mut section.pitches,
-        &defense::artifacts::list_pitches(dir)?,
-    );
+    upsert_string_list(&mut section.pitches, &defense::pitches::list_pitches(dir)?);
 
     Ok(())
 }

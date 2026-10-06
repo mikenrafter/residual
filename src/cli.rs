@@ -1059,18 +1059,18 @@ pub fn run() -> Result<()> {
 }
 
 fn run_branch(cfg: &crate::config::Config, op: BranchOp) -> Result<()> {
-    use crate::storage::git_sidecar;
+    use crate::storage::{branch_sync, git_sidecar};
 
     let sidecar = git_sidecar::SidecarConfig::from_config_file(&cfg.config_path)?;
     match op {
         BranchOp::Init { branch } => {
-            let resolved = git_sidecar::branch_init(&cfg.repo_root, &sidecar, branch.as_deref())?;
+            let resolved = branch_sync::branch_init(&cfg.repo_root, &sidecar, branch.as_deref())?;
             println!("Initialized metadata branch '{resolved}'");
             Ok(())
         }
         BranchOp::Edit => {
             crate::storage::write_authorization::require(cfg)?;
-            let branch = git_sidecar::branch_edit(&cfg.repo_root, &sidecar, &cfg.config_host_dir)?;
+            let branch = branch_sync::branch_edit(&cfg.repo_root, &sidecar, &cfg.config_host_dir)?;
             println!(
                 "Materialized '{branch}' into {} for manual editing",
                 cfg.config_host_dir.display()
@@ -1079,7 +1079,7 @@ fn run_branch(cfg: &crate::config::Config, op: BranchOp) -> Result<()> {
         }
         BranchOp::Save { commit_msg, push } => {
             crate::storage::write_authorization::require(cfg)?;
-            let branch = git_sidecar::branch_save(
+            let branch = branch_sync::branch_save(
                 &cfg.repo_root,
                 &sidecar,
                 &cfg.config_host_dir,
@@ -1098,7 +1098,7 @@ fn run_branch(cfg: &crate::config::Config, op: BranchOp) -> Result<()> {
             commit_msg,
             push,
         } => {
-            let (from_branch, to_branch) = git_sidecar::branch_merge(
+            let (from_branch, to_branch) = branch_sync::branch_merge(
                 &cfg.repo_root,
                 &sidecar,
                 &from,
@@ -1117,7 +1117,7 @@ fn run_branch(cfg: &crate::config::Config, op: BranchOp) -> Result<()> {
             commit_msg,
             push,
         } => {
-            let (from_branch, to_branch) = git_sidecar::branch_merge_worktree(
+            let (from_branch, to_branch) = branch_sync::branch_merge_worktree(
                 &cfg.repo_root,
                 &sidecar,
                 &name,
@@ -1132,7 +1132,7 @@ fn run_branch(cfg: &crate::config::Config, op: BranchOp) -> Result<()> {
         }
         BranchOp::SyncCommit => {
             // Called from the post-commit hook — must never fail the commit.
-            match git_sidecar::branch_sync_commit(&cfg.repo_root, &sidecar, &cfg.config_host_dir) {
+            match branch_sync::branch_sync_commit(&cfg.repo_root, &sidecar, &cfg.config_host_dir) {
                 Ok(Some(branch)) => println!("Synced commit to '{branch}'"),
                 Ok(None) => {}
                 Err(e) => eprintln!("residual branch sync-commit: {e}"),
