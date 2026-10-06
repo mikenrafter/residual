@@ -1,0 +1,26 @@
+{
+  "cli_version": "0.11.3",
+  "checkpoint_id": "099df0e5eb49",
+  "strategy": "manual-commit",
+  "branch": "component-modules",
+  "checkpoints_count": 11,
+  "files_touched": [
+    "src/skills/mod.rs"
+  ],
+  "sessions": [
+    {
+      "metadata": "/09/9df0e5eb49/0/metadata.json",
+      "transcript": "/09/9df0e5eb49/0/full.jsonl",
+      "compact_transcript": "/09/9df0e5eb49/0/transcript.jsonl",
+      "content_hash": "/09/9df0e5eb49/0/content_hash.txt",
+      "prompt": ""
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 0,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 0,
+    "output_tokens": 0,
+    "api_call_count": 0
+  }
+}
