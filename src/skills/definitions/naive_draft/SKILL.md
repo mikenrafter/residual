@@ -1,6 +1,6 @@
 ---
 name: naive-draft
-version: 4
+version: 5
 description: Produces a naive architecture and TDD-first prototype that highlights initial flaws for stakeholders.
 ---
 
@@ -26,6 +26,7 @@ This skill is Socratic.
 - **Vertical slices**: features grouped by behavior, not layer. Each slice owns its data path end-to-end.
 - **APOSD (deep modules)**: prefer fewer, deeper interfaces. Information hiding over pass-through indirection.
 - **TDD-first**: red tests define the contract; implementation follows. No speculative code.
+- **One module per component**: when you implement a component, give it its own module and tag that module with `// @component: <shortname>`. Never tag one file with two components or fold a component into another's module. If a component seems to need no module, raise it with the operator instead of tagging a neighbour.
 - Do not import Clean Architecture, onion, or hexagonal patterns unless the user explicitly requests them.
 
 ## Phases

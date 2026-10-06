@@ -1,6 +1,6 @@
 ---
 name: tdd-implement
-version: 0
+version: 1
 description: >-
   Commit first, then orchestrate R/G TDD with subagents: first subagent writes all
   failing (red) tests, parent verifies, subsequent subagents implement phase-by-phase
@@ -54,6 +54,14 @@ For each implementation phase:
 2. Subagent follows R/G TDD for **that phase only**: minimal code to go green, no scope creep
 3. Parent verifies between phases before launching the next
 
+#### One module per component
+
+When a phase implements a component, give it its own module (file) and tag that
+module with `// @component: <shortname>` on its first line. Never tag one file with
+two components, and never fold a component into a neighbour's module. If a
+component seems to need no module of its own, raise it with the operator instead of
+tagging a neighbouring file. Move a component's tests into its module with it.
+
 ### 4. Passing pointers
 
 Between phases, give the next subagent:
@@ -61,6 +69,7 @@ Between phases, give the next subagent:
 - Relevant file paths and function names
 - Remaining phases / open failures
 - Constraints or decisions made in earlier phases
+- Which module and `@component:` tag each component got
 
 ### 5. Final verification
 
@@ -93,3 +102,4 @@ This phase:
 - Launching phase N without parent verify on phase N-1
 - Passing subagents the full chat instead of distilled pointers
 - Declaring done without final full-suite verification
+- Tagging one file with two components, or folding a component into another's module
