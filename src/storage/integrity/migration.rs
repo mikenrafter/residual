@@ -1,3 +1,4 @@
+// @component: storage-migration
 //! Migration — legacy on-disk shapes to current.
 //!
 //! Converts:

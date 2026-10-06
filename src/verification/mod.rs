@@ -1,3 +1,4 @@
+// @component: verification
 //! Verification — criticality, link + lexicon continuity, one-way tags,
 //! personas adequacy (min:2 until alpha/beta exist).
 //!

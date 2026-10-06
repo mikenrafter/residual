@@ -1,3 +1,4 @@
+// @component: verification
 use crate::nkp::matrix::NkpMatrix;
 
 pub struct CriticalityReport {

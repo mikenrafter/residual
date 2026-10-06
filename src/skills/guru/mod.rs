@@ -1,3 +1,4 @@
+// @component: skills-guru
 //! Skills guru — embedded snippet registry keyed by topic.
 
 use anyhow::Result;

@@ -1,3 +1,4 @@
+// @component: structure-analysis
 //! NKP numeric entrypoints (analysis layer).
 //! Phase-skill prose for architecture evaluation methods lives under skills::phases.
 

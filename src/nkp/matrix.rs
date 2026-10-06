@@ -1,3 +1,4 @@
+// @component: structure-analysis
 //! NKP matrix build + show (filter / sort / attractor grouping / separators).
 
 use anyhow::Result;

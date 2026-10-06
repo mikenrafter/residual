@@ -1,3 +1,4 @@
+// @component: structure-definition-iterations
 use anyhow::Result;
 use std::path::Path;
 

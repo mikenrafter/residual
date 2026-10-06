@@ -1,3 +1,4 @@
+// @component: view-nkp-graph
 import type { Point } from "./landscape-geometry";
 import {
   convexHullPoints,

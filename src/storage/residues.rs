@@ -1,3 +1,4 @@
+// @component: structure-analysis-residues
 //! Residue persistence — matrix-shaped residues.csv (NKP coupling source).
 
 use anyhow::{bail, Result};

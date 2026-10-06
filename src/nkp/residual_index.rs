@@ -1,3 +1,4 @@
+// @component: structure-analysis
 /// Residual Index: Ri = (Y - X) / S
 /// X = stressors survived by naïve architecture
 /// Y = stressors survived by residual architecture

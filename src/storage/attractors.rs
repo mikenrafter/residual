@@ -1,3 +1,4 @@
+// @component: structure-analysis-attractors
 use anyhow::Result;
 use std::path::Path;
 

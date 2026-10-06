@@ -1,3 +1,4 @@
+// @component: structure-analysis-purposes
 //! Purposes schema — Force specialization (naive_change + outcomes, not traits).
 
 use super::force::{Force, ForceKind};

@@ -1,3 +1,4 @@
+// @component: storage-git-sidecar
 //! Short-lived, local authorization for sidecar-backed metadata mutations.
 
 use anyhow::{bail, Context, Result};

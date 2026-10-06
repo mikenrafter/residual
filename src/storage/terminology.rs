@@ -1,3 +1,4 @@
+// @component: structure-definition-lexicon
 use anyhow::Result;
 use std::path::Path;
 

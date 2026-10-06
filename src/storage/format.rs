@@ -1,3 +1,4 @@
+// @component: storage-format
 //! Format — current multi-file CSV; round-trip structure.analysis.* and
 //! structure.definition.* ↔ CSV.
 

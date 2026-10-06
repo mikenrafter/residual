@@ -1,3 +1,4 @@
+// @component: structure-analysis-tag-scan
 //! Tag scanning — suggestions, not enforcement.
 //! One-way tag rule is owned by Verification.
 
