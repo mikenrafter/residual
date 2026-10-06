@@ -109,8 +109,7 @@ fn parse_persona(content: &str, name: String) -> Persona {
     let mut stressor_ids = Vec::new();
 
     // Extract front-matter between --- delimiters
-    let inner = if content.starts_with("---") {
-        let after = &content[3..];
+    let inner = if let Some(after) = content.strip_prefix("---") {
         if let Some(end) = after.find("---") {
             &after[..end]
         } else {

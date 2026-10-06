@@ -51,6 +51,7 @@ pub fn next_id(attractors: &[Attractor]) -> String {
     format!("A-{:02}", max + 1)
 }
 
+#[cfg(test)]
 pub fn exists(residual_dir: &Path, id: &str) -> Result<bool> {
     let attractors = load(residual_dir)?;
     Ok(attractors.iter().any(|a| a.id == id))

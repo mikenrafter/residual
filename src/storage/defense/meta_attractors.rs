@@ -57,7 +57,7 @@ fn write_all(residual_dir: &Path, rows: &[MetaAttractor]) -> Result<()> {
             let mut wtr = csv::WriterBuilder::new()
                 .has_headers(false)
                 .from_writer(&mut row);
-            wtr.write_record(&[
+            wtr.write_record([
                 &a.id,
                 &a.name,
                 &a.description,

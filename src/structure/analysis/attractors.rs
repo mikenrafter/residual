@@ -12,6 +12,7 @@ pub struct Attractor {
 }
 
 impl Attractor {
+    #[cfg(test)]
     pub fn new(
         id: impl Into<String>,
         name: impl Into<String>,

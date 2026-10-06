@@ -5,7 +5,6 @@
 //! There is no verification-config / verification/config.rs module.
 
 use anyhow::{bail, Result};
-use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use crate::cli::VerifyCheck;
@@ -71,6 +70,7 @@ pub fn run_walk_reminder(cfg: &Config, _staged: bool) -> Result<()> {
 }
 
 /// Load verification policy from storage-config (config.toml on disk, or defaults).
+#[cfg(test)]
 pub fn policy_from_storage_config(residual_dir: &Path) -> Result<StorageConfig> {
     policy_from_config_path(&residual_dir.join("config.toml"))
 }
@@ -97,11 +97,13 @@ pub fn policy_from_config_path(config_path: &Path) -> Result<StorageConfig> {
 
 /// One-way tag rule: metadata MAY exist without codebase tags;
 /// if tagged in code, MUST exist in metadata.
+#[cfg(test)]
 pub fn check_one_way_tags<S, T>(metadata_ids: &[S], tagged_ids: &[T]) -> Result<()>
 where
     S: AsRef<str>,
     T: AsRef<str>,
 {
+    use std::collections::HashSet;
     let meta: HashSet<String> = metadata_ids
         .iter()
         .map(|s| s.as_ref().to_string())

@@ -15,6 +15,7 @@ pub(crate) const TEMPLATE: &str = include_str!("shell.html");
 pub const SNAPSHOT_PLACEHOLDER: &str = "{{SNAPSHOT_JSON}}";
 
 /// Element id of the `<script type="application/json">` block holding the snapshot.
+#[cfg(test)]
 pub const SNAPSHOT_ELEMENT_ID: &str = "residual-snapshot";
 
 const MATRIX_PLACEHOLDER: &str = "{{MATRIX}}";
@@ -107,6 +108,7 @@ pub fn render_landscape_html(snapshot: &LandscapeSnapshot) -> Result<String> {
 }
 
 /// Extract the embedded snapshot JSON from rendered HTML (round-trip helper).
+#[cfg(test)]
 pub fn extract_snapshot_json(html: &str) -> Option<&str> {
     let open = r#"<script id="residual-snapshot" type="application/json">"#;
     let start = html.find(open)? + open.len();

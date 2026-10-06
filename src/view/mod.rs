@@ -16,8 +16,8 @@ use crate::config::Config;
 
 #[allow(unused_imports)] // re-exports for green agents / external callers
 pub use snapshot::{
-    load_landscape_snapshot, load_landscape_snapshot_from_dir,
-    load_landscape_snapshot_from_sources, resolve_sources, LandscapeSnapshot, LandscapeSources,
+    load_landscape_snapshot, load_landscape_snapshot_from_sources, resolve_sources,
+    LandscapeSnapshot, LandscapeSources,
 };
 pub use static_export::render_landscape_html;
 

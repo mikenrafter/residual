@@ -59,7 +59,7 @@ fn write_all(residual_dir: &Path, rows: &[MetaPurpose]) -> Result<()> {
             let mut wtr = csv::WriterBuilder::new()
                 .has_headers(false)
                 .from_writer(&mut row);
-            wtr.write_record(&[
+            wtr.write_record([
                 &p.id,
                 &p.shortname,
                 &p.description,

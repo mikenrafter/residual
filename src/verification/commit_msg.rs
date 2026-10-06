@@ -27,13 +27,6 @@ pub enum CommitMsgVerdict {
 }
 
 impl CommitMsgVerdict {
-    pub fn messages(&self) -> &[String] {
-        match self {
-            Self::Ok => &[],
-            Self::Warn(v) | Self::Violation(v) => v.as_slice(),
-        }
-    }
-
     pub fn is_ok(&self) -> bool {
         matches!(self, Self::Ok)
     }
@@ -249,9 +242,10 @@ pub fn suggest_subjects(cfg: &Config, staged_paths: &[String]) -> Result<Vec<Str
     }
 
     if suggestions.is_empty() {
-        suggestions.push(format!(
+        suggestions.push(
             "general - describe meta/tooling work, or use a lexicon term in the subject"
-        ));
+                .to_string(),
+        );
     }
 
     Ok(suggestions)

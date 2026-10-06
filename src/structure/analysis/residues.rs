@@ -13,6 +13,7 @@ pub struct Residue {
 }
 
 impl Residue {
+    #[cfg(test)]
     pub fn new(
         id: impl Into<String>,
         force_id: impl Into<String>,

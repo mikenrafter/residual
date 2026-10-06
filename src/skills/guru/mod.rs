@@ -116,7 +116,7 @@ pub fn token_estimate_for_skill(skill_name: &str) -> usize {
     topics_for_skill(skill_name)
         .iter()
         .filter_map(|topic| block_for_topic(topic))
-        .map(|block| crate::skills::estimate_tokens(block))
+        .map(crate::skills::estimate_tokens)
         .sum()
 }
 

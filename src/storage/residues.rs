@@ -135,7 +135,7 @@ pub fn move_coupling(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::storage::{format, stressors};
+    use crate::storage::format;
     use crate::structure::analysis::residues::Residue;
     use tempfile::tempdir;
 

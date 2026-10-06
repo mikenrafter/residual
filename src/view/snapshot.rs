@@ -390,6 +390,7 @@ fn upsert_string_list(dest: &mut Vec<String>, incoming: &[String]) {
 }
 
 /// Convenience wrapper for a single ledger directory.
+#[cfg(test)]
 pub fn load_landscape_snapshot_from_dir(
     dir: &Path,
     include_defense: bool,

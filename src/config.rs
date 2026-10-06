@@ -1,6 +1,8 @@
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
-use std::path::{Path, PathBuf};
+#[cfg(test)]
+use std::path::Path;
+use std::path::PathBuf;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Config {
@@ -74,6 +76,7 @@ impl Default for Config {
 
 impl Config {
     /// Test helper: inline metadata (no git sidecar resolution).
+    #[cfg(test)]
     pub fn for_test_residual_dir(dir: impl AsRef<Path>) -> Self {
         let dir = dir.as_ref().to_path_buf();
         Self {
@@ -120,10 +123,6 @@ pub fn print(cfg: &Config) -> Result<()> {
     println!("validation.strict = {}", cfg.validation.strict);
     println!("skills.token_warn = {}", cfg.skills.token_warn);
     Ok(())
-}
-
-pub fn residual_dir(cfg: &Config) -> &Path {
-    &cfg.residual_dir
 }
 
 #[derive(Debug, Deserialize)]
