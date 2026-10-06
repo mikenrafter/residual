@@ -347,8 +347,6 @@ mod tests {
             ("fmea", 4),
             ("integrate", 5),
             ("naive-draft", 4),
-            ("stressor-walk", 6),
-            ("purpose-walk", 5),
         ];
         for (name, version) in expected {
             let (content, _) = find(name).expect("skill exists");
@@ -357,6 +355,60 @@ mod tests {
                 Some(version),
                 "{name} version"
             );
+        }
+    }
+
+    /// The walks gained persona-instantiation guidance after the pairings bump.
+    #[test]
+    fn skill_versions_bumped_for_persona_instantiation() {
+        for (name, version) in [("stressor-walk", 7), ("purpose-walk", 6)] {
+            let (content, _) = find(name).expect("skill exists");
+            assert_eq!(
+                install::parse_version_from_front_matter(content),
+                Some(version),
+                "{name} version"
+            );
+        }
+    }
+
+    #[test]
+    fn stressor_walk_guides_isolated_staged_personas() {
+        let out = rendered("stressor-walk").expect("skill exists");
+        let lower = out.to_lowercase();
+        for needle in [
+            "isolated subagent",
+            "handled/unhandled",
+            "devil's-advocate",
+            "deliberately disconnected",
+            "skepticisms",
+            "attractor review",
+            "full force review",
+        ] {
+            assert!(
+                lower.contains(needle),
+                "stressor-walk must mention {needle}"
+            );
+        }
+        for flag in ["--persona", "--proposed-by", "--approved-by"] {
+            assert!(out.contains(flag), "stressor-walk must name {flag}");
+        }
+    }
+
+    #[test]
+    fn purpose_walk_guides_isolated_personas_that_confirm_or_invert() {
+        let out = rendered("purpose-walk").expect("skill exists");
+        let lower = out.to_lowercase();
+        for needle in [
+            "isolated subagent",
+            "devil's-advocate",
+            "negative attractor",
+            "confirmed",
+            "inverts",
+        ] {
+            assert!(lower.contains(needle), "purpose-walk must mention {needle}");
+        }
+        for flag in ["--persona", "--proposed-by", "--approved-by"] {
+            assert!(out.contains(flag), "purpose-walk must name {flag}");
         }
     }
 

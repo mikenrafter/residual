@@ -107,6 +107,16 @@ fn print_tag_warnings(cfg: &Config) {
     }
 }
 
+/// Warning text when two or more personas declare a vendor family and every
+/// declared family is the same (ai-model-monoculture); `None` otherwise.
+#[allow(dead_code)] // rg-red stub: called from `verify all` in the green phase
+pub fn vendor_monoculture_warning(
+    _personas: &[crate::storage::personas::Persona],
+) -> Option<String> {
+    // rg-red stub
+    None
+}
+
 pub fn check_outcomes(cfg: &Config) -> Result<Vec<OutcomeViolation>> {
     let dir = crate::storage::metadata_dir(cfg)?;
     let stressors = crate::storage::stressors::load(&dir)?;
@@ -940,6 +950,132 @@ MS-01,contamination,meta bleed into main,none,operator records meta force wrongl
                 .iter()
                 .map(|v| format!("[{}] {}: {}", v.source, v.id, v.message))
                 .collect::<Vec<_>>()
+        );
+    }
+
+    fn family_persona(name: &str, family: Option<&str>) -> crate::storage::personas::Persona {
+        crate::storage::personas::Persona {
+            name: name.to_string(),
+            vendor_family: family.map(|f| f.to_string()),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn vendor_monoculture_warns_when_two_personas_share_one_family() {
+        let warn = vendor_monoculture_warning(&[
+            family_persona("alice", Some("anthropic")),
+            family_persona("bob", Some("anthropic")),
+            family_persona("carol", None),
+        ])
+        .expect("two equal families must warn");
+        assert!(warn.contains("ai-model-monoculture"), "got {warn}");
+        assert!(warn.contains("anthropic"), "got {warn}");
+    }
+
+    #[test]
+    fn vendor_monoculture_is_silent_for_mixed_or_sparse_families() {
+        // Guard the positive case first so a stub that never warns cannot pass.
+        assert!(vendor_monoculture_warning(&[
+            family_persona("a", Some("x")),
+            family_persona("b", Some("x")),
+        ])
+        .is_some());
+        assert_eq!(
+            vendor_monoculture_warning(&[
+                family_persona("a", Some("anthropic")),
+                family_persona("b", Some("openai")),
+            ]),
+            None
+        );
+        assert_eq!(
+            vendor_monoculture_warning(&[
+                family_persona("a", Some("anthropic")),
+                family_persona("b", None),
+            ]),
+            None
+        );
+        assert_eq!(vendor_monoculture_warning(&[]), None);
+    }
+
+    fn seed_one_stressor(dir: &std::path::Path) {
+        attractors::append(
+            dir,
+            attractors::Attractor {
+                id: "A-01".to_string(),
+                name: "Stability".to_string(),
+                description: "stable".to_string(),
+                positive_state: "active".to_string(),
+                negative_state: "unstable".to_string(),
+            },
+        )
+        .unwrap();
+        stressors::append(
+            dir,
+            stressors::Stressor {
+                id: "S-01".to_string(),
+                shortname: "auth-overload".to_string(),
+                description: "test".to_string(),
+                attractor_id: "A-01".to_string(),
+                naive_change: "none".to_string(),
+                outcomes: "system does x".to_string(),
+            },
+        )
+        .unwrap();
+    }
+
+    fn write_provenance(dir: &std::path::Path, rows: &str) {
+        std::fs::write(
+            dir.join("provenance.csv"),
+            format!("force_id,proposed_by,approved_by,personas\n{rows}"),
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn check_links_provenance_missing_force_is_violation() {
+        let dir = tempdir().unwrap();
+        let cfg = cfg_for(dir.path());
+        seed_one_stressor(dir.path());
+        write_provenance(dir.path(), "S-01,claude,operator,\nS-99,claude,operator,\n");
+        let violations = check_links(&cfg).unwrap();
+        let v = violations
+            .iter()
+            .find(|v| v.source == "provenance")
+            .expect("provenance row naming a missing force must violate");
+        assert_eq!(v.id, "S-99");
+        assert!(v.message.contains("S-99"), "got {}", v.message);
+    }
+
+    #[test]
+    fn check_links_provenance_missing_persona_is_violation() {
+        let dir = tempdir().unwrap();
+        let cfg = cfg_for(dir.path());
+        seed_one_stressor(dir.path());
+        crate::storage::personas::create(
+            dir.path(),
+            crate::storage::personas::Persona {
+                name: "alice".to_string(),
+                role: "r".to_string(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        write_provenance(dir.path(), "S-01,claude,operator,alice|ghost\n");
+        let violations = check_links(&cfg).unwrap();
+        let v = violations
+            .iter()
+            .find(|v| v.source == "provenance")
+            .expect("provenance row naming a missing persona must violate");
+        assert_eq!(v.id, "S-01");
+        assert!(v.message.contains("ghost"), "got {}", v.message);
+        assert!(
+            violations
+                .iter()
+                .filter(|v| v.source == "provenance")
+                .count()
+                == 1,
+            "alice exists; only ghost violates"
         );
     }
 }

@@ -290,6 +290,31 @@ pub fn migrate_residual_dir(residual_dir: &Path, force: bool) -> Result<MigrateR
     Ok(report)
 }
 
+/// What `residual migrate provenance` prints when run without
+/// `--history-scanned`.
+#[allow(dead_code)] // rg-red stub: wired in the green phase
+pub fn provenance_guidance() -> String {
+    // rg-red stub
+    String::new()
+}
+
+/// Rows added to provenance.csv by [`migrate_provenance`].
+#[allow(dead_code)] // rg-red stub: wired in the green phase
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct ProvenanceMigration {
+    pub rows_added: usize,
+}
+
+/// Backfill provenance.csv for every stressor/purpose without a row
+/// (`approved_by=operator`, `proposed_by` empty, personas from the legacy
+/// persona front-matter `stressor_ids`), then drop `stressor_ids` from persona
+/// files. Existing rows are untouched; a second run changes nothing.
+#[allow(dead_code)] // rg-red stub: wired in the green phase
+pub fn migrate_provenance(_residual_dir: &Path, _force: bool) -> Result<ProvenanceMigration> {
+    // rg-red stub
+    bail!("unimplemented: migrate_provenance")
+}
+
 #[derive(serde::Deserialize)]
 struct LegacyForceRow {
     id: String,
@@ -804,6 +829,173 @@ S-01,alpha,desc,change,outcome,A-01\n",
         assert!(
             !tree.contains("Cargo.toml"),
             "sidecar branch must not include application source tree"
+        );
+    }
+
+    fn minimal_residual(dir: &Path) -> std::path::PathBuf {
+        let residual = dir.join("residual");
+        fs::create_dir_all(residual.join("personas")).unwrap();
+        fs::write(
+            residual.join("config.toml"),
+            "# residual v3 configuration\nformat_version = \"v4\"\n\n[storage]\n\n[verification]\n",
+        )
+        .unwrap();
+        residual
+    }
+
+    #[test]
+    fn migrate_residual_dir_creates_missing_provenance_csv() {
+        let dir = tempdir().unwrap();
+        let residual = minimal_residual(dir.path());
+        migrate_residual_dir(&residual, true).unwrap();
+        let text = fs::read_to_string(residual.join("provenance.csv")).unwrap();
+        assert_eq!(text, "force_id,proposed_by,approved_by,personas\n");
+    }
+
+    fn legacy_persona(residual: &Path, name: &str, ids: &[&str]) {
+        let list = ids
+            .iter()
+            .map(|id| format!("  - \"{id}\"\n"))
+            .collect::<String>();
+        fs::write(
+            residual.join("personas").join(format!("{name}.md")),
+            format!(
+                "---\nrole: \"engineer\"\nconcerns: \"c\"\ndesires: \"d\"\nstressor_ids:\n{list}---\n"
+            ),
+        )
+        .unwrap();
+    }
+
+    fn seed_forces(residual: &Path) {
+        for (id, short) in [("S-01", "one"), ("S-02", "two")] {
+            crate::storage::stressors::append(
+                residual,
+                crate::storage::stressors::Stressor {
+                    id: id.to_string(),
+                    shortname: short.to_string(),
+                    description: "d".to_string(),
+                    attractor_id: "A-01".to_string(),
+                    naive_change: "n".to_string(),
+                    outcomes: String::new(),
+                },
+            )
+            .unwrap();
+        }
+        crate::storage::purposes::append(
+            residual,
+            crate::storage::purposes::Purpose {
+                id: "P-01".to_string(),
+                shortname: "goal".to_string(),
+                description: "d".to_string(),
+                attractor_id: "A-01".to_string(),
+                naive_change: "n".to_string(),
+                outcomes: String::new(),
+            },
+        )
+        .unwrap();
+    }
+
+    fn prov(
+        id: &str,
+        proposed: &str,
+        approved: &str,
+        personas: &[&str],
+    ) -> crate::storage::provenance::Provenance {
+        crate::storage::provenance::Provenance {
+            force_id: id.to_string(),
+            proposed_by: proposed.to_string(),
+            approved_by: approved.to_string(),
+            personas: personas.iter().map(|p| p.to_string()).collect(),
+        }
+    }
+
+    #[test]
+    fn provenance_guidance_points_at_entire_history_and_addresses_agents() {
+        let g = provenance_guidance().to_lowercase();
+        assert!(g.contains("entire"), "must mention entire, got {g}");
+        assert!(
+            g.contains("residual update provenance"),
+            "must name the recording command, got {g}"
+        );
+        assert!(g.contains("agent"), "must address agents, got {g}");
+        assert!(
+            g.contains("--history-scanned"),
+            "must say how to proceed once scanned, got {g}"
+        );
+    }
+
+    #[test]
+    fn migrate_provenance_backfills_operator_approval_and_persona_links() {
+        let dir = tempdir().unwrap();
+        let residual = minimal_residual(dir.path());
+        seed_forces(&residual);
+        legacy_persona(&residual, "alice", &["S-01", "S-02"]);
+        legacy_persona(&residual, "bob", &["S-01"]);
+        migrate_provenance(&residual, true).unwrap();
+        let mut rows = crate::storage::provenance::load(&residual).unwrap();
+        rows.sort_by(|a, b| a.force_id.cmp(&b.force_id));
+        for r in &mut rows {
+            r.personas.sort();
+        }
+        assert_eq!(
+            rows,
+            vec![
+                prov("P-01", "", "operator", &[]),
+                prov("S-01", "", "operator", &["alice", "bob"]),
+                prov("S-02", "", "operator", &["alice"]),
+            ]
+        );
+    }
+
+    #[test]
+    fn migrate_provenance_removes_stressor_ids_from_persona_files() {
+        let dir = tempdir().unwrap();
+        let residual = minimal_residual(dir.path());
+        seed_forces(&residual);
+        legacy_persona(&residual, "alice", &["S-01"]);
+        migrate_provenance(&residual, true).unwrap();
+        let text = fs::read_to_string(residual.join("personas/alice.md")).unwrap();
+        assert!(!text.contains("stressor_ids"), "got {text}");
+        assert!(text.contains("engineer"), "role must survive, got {text}");
+    }
+
+    #[test]
+    fn migrate_provenance_leaves_existing_rows_untouched() {
+        let dir = tempdir().unwrap();
+        let residual = minimal_residual(dir.path());
+        seed_forces(&residual);
+        legacy_persona(&residual, "bob", &["S-01", "S-02"]);
+        fs::write(
+            residual.join("provenance.csv"),
+            "force_id,proposed_by,approved_by,personas\nS-02,claude,,alice\n",
+        )
+        .unwrap();
+        migrate_provenance(&residual, true).unwrap();
+        let rows = crate::storage::provenance::load(&residual).unwrap();
+        let s02 = rows.iter().find(|r| r.force_id == "S-02").unwrap();
+        assert_eq!(*s02, prov("S-02", "claude", "", &["alice"]));
+        assert!(rows.iter().any(|r| r.force_id == "S-01"), "got {rows:?}");
+        assert!(rows.iter().any(|r| r.force_id == "P-01"), "got {rows:?}");
+    }
+
+    #[test]
+    fn migrate_provenance_is_idempotent() {
+        let dir = tempdir().unwrap();
+        let residual = minimal_residual(dir.path());
+        seed_forces(&residual);
+        legacy_persona(&residual, "alice", &["S-01"]);
+        migrate_provenance(&residual, true).unwrap();
+        let csv_once = fs::read_to_string(residual.join("provenance.csv")).unwrap();
+        let persona_once = fs::read_to_string(residual.join("personas/alice.md")).unwrap();
+        let second = migrate_provenance(&residual, true).unwrap();
+        assert_eq!(second.rows_added, 0);
+        assert_eq!(
+            fs::read_to_string(residual.join("provenance.csv")).unwrap(),
+            csv_once
+        );
+        assert_eq!(
+            fs::read_to_string(residual.join("personas/alice.md")).unwrap(),
+            persona_once
         );
     }
 }

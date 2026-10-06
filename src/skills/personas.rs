@@ -1,12 +1,37 @@
 use anyhow::Result;
 use std::path::Path;
 
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Persona {
     pub name: String,
     pub role: String,
     pub concerns: String,
     pub desires: String,
+    /// Legacy front-matter link to forces; read for migration only. Force
+    /// attribution now lives in provenance.csv.
     pub stressor_ids: Vec<String>,
+    /// Model that voices this persona (persona-instantiation).
+    pub model: Option<String>,
+    /// Vendor family of that model; equal families across personas are a
+    /// monoculture signal.
+    pub vendor_family: Option<String>,
+    /// Role in the walk, e.g. `devil's-advocate`.
+    pub standing: Option<String>,
+    /// `isolated` (own subagent) or `inline` (same context as the walker).
+    pub context: Option<String>,
+}
+
+/// Optional field changes for [`update`]; `None` leaves the stored value.
+#[allow(dead_code)] // rg-red stub: instantiation fields are applied in the green phase
+#[derive(Debug, Clone, Default)]
+pub struct PersonaPatch {
+    pub role: Option<String>,
+    pub concerns: Option<String>,
+    pub desires: Option<String>,
+    pub model: Option<String>,
+    pub vendor_family: Option<String>,
+    pub standing: Option<String>,
+    pub context: Option<String>,
 }
 
 pub fn create(residual_dir: &Path, persona: Persona) -> Result<()> {
@@ -34,28 +59,24 @@ pub fn create(residual_dir: &Path, persona: Persona) -> Result<()> {
 
 /// Update fields on an existing persona in place, keyed by name; unspecified
 /// fields are unchanged. Errors on unknown name, with no partial writes.
-pub fn update(
-    residual_dir: &Path,
-    name: &str,
-    role: Option<String>,
-    concerns: Option<String>,
-    desires: Option<String>,
-) -> Result<()> {
+pub fn update(residual_dir: &Path, name: &str, patch: PersonaPatch) -> Result<()> {
     let path = residual_dir.join("personas").join(format!("{name}.md"));
     if !path.exists() {
         anyhow::bail!("persona '{name}' does not exist");
     }
     let content = std::fs::read_to_string(&path)?;
     let mut persona = parse_persona(&content, name.to_string());
-    if let Some(v) = role {
+    if let Some(v) = patch.role {
         persona.role = v;
     }
-    if let Some(v) = concerns {
+    if let Some(v) = patch.concerns {
         persona.concerns = v;
     }
-    if let Some(v) = desires {
+    if let Some(v) = patch.desires {
         persona.desires = v;
     }
+    // rg-red stub: model/vendor_family/standing/context patches are ignored
+    // and `context` is not validated.
     create(residual_dir, persona)
 }
 
@@ -143,12 +164,17 @@ fn parse_persona(content: &str, name: String) -> Persona {
         }
     }
 
+    // rg-red stub: model/vendor_family/standing/context are never parsed.
     Persona {
         name,
         role,
         concerns,
         desires,
         stressor_ids,
+        model: None,
+        vendor_family: None,
+        standing: None,
+        context: None,
     }
 }
 
@@ -164,6 +190,20 @@ mod tests {
             concerns: "performance".to_string(),
             desires: "reliability".to_string(),
             stressor_ids: vec!["S-01".to_string(), "S-02".to_string()],
+            ..Default::default()
+        }
+    }
+
+    fn instantiated(name: &str, context: &str) -> Persona {
+        Persona {
+            name: name.to_string(),
+            role: "reviewer".to_string(),
+            stressor_ids: vec![],
+            model: Some("opus".to_string()),
+            vendor_family: Some("anthropic".to_string()),
+            standing: Some("devil's-advocate".to_string()),
+            context: Some(context.to_string()),
+            ..Default::default()
         }
     }
 
@@ -196,5 +236,144 @@ mod tests {
         assert_eq!(personas.len(), 1);
         assert_eq!(personas[0].name, "alice");
         assert_eq!(personas[0].role, "engineer");
+    }
+
+    // persona-records: attribution moved to provenance.csv, so new and updated
+    // persona files carry no stressor_ids.
+    #[test]
+    fn create_writes_no_stressor_ids() {
+        let dir = tempdir().unwrap();
+        create(dir.path(), make_persona("alice")).unwrap();
+        let content = std::fs::read_to_string(dir.path().join("personas/alice.md")).unwrap();
+        assert!(
+            !content.contains("stressor_ids"),
+            "new persona must not carry stressor_ids, got {content}"
+        );
+    }
+
+    #[test]
+    fn update_drops_legacy_stressor_ids_but_parse_still_reads_them() {
+        let dir = tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("personas")).unwrap();
+        let path = dir.path().join("personas/alice.md");
+        std::fs::write(
+            &path,
+            "---\nrole: \"engineer\"\nconcerns: \"c\"\ndesires: \"d\"\nstressor_ids:\n  - \"S-01\"\n  - \"S-03\"\n---\n",
+        )
+        .unwrap();
+        let loaded = load_all(dir.path()).unwrap();
+        assert_eq!(loaded[0].stressor_ids, vec!["S-01", "S-03"]);
+        update(
+            dir.path(),
+            "alice",
+            PersonaPatch {
+                role: Some("lead".to_string()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let content = std::fs::read_to_string(&path).unwrap();
+        assert!(content.contains("lead"), "role not updated: {content}");
+        assert!(
+            !content.contains("stressor_ids"),
+            "updated persona must drop stressor_ids, got {content}"
+        );
+    }
+
+    // persona-instantiation: model, vendor_family, standing, context.
+    #[test]
+    fn instantiation_fields_round_trip_through_create_and_load() {
+        for context in ["isolated", "inline"] {
+            let dir = tempdir().unwrap();
+            create(dir.path(), instantiated("carol", context)).unwrap();
+            let loaded = load_all(dir.path()).unwrap();
+            assert_eq!(loaded.len(), 1);
+            assert_eq!(loaded[0].model.as_deref(), Some("opus"));
+            assert_eq!(loaded[0].vendor_family.as_deref(), Some("anthropic"));
+            assert_eq!(loaded[0].standing.as_deref(), Some("devil's-advocate"));
+            assert_eq!(loaded[0].context.as_deref(), Some(context));
+            assert_eq!(loaded[0].role, "reviewer");
+        }
+    }
+
+    #[test]
+    fn unset_instantiation_fields_stay_none() {
+        let dir = tempdir().unwrap();
+        create(dir.path(), make_persona("alice")).unwrap();
+        let loaded = load_all(dir.path()).unwrap();
+        assert_eq!(loaded[0].model, None);
+        assert_eq!(loaded[0].vendor_family, None);
+        assert_eq!(loaded[0].standing, None);
+        assert_eq!(loaded[0].context, None);
+        // The proof that None is real, not a parser that ignores the fields:
+        create(dir.path(), instantiated("bob", "inline")).unwrap();
+        let bob = load_all(dir.path())
+            .unwrap()
+            .into_iter()
+            .find(|p| p.name == "bob")
+            .unwrap();
+        assert_eq!(bob.model.as_deref(), Some("opus"));
+    }
+
+    #[test]
+    fn update_changes_only_given_instantiation_fields() {
+        let dir = tempdir().unwrap();
+        create(dir.path(), instantiated("carol", "isolated")).unwrap();
+        update(
+            dir.path(),
+            "carol",
+            PersonaPatch {
+                model: Some("gpt-5".to_string()),
+                vendor_family: Some("openai".to_string()),
+                context: Some("inline".to_string()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let carol = load_all(dir.path()).unwrap().remove(0);
+        assert_eq!(carol.model.as_deref(), Some("gpt-5"));
+        assert_eq!(carol.vendor_family.as_deref(), Some("openai"));
+        assert_eq!(carol.context.as_deref(), Some("inline"));
+        assert_eq!(
+            carol.standing.as_deref(),
+            Some("devil's-advocate"),
+            "unspecified standing must be unchanged"
+        );
+        assert_eq!(carol.role, "reviewer");
+    }
+
+    #[test]
+    fn create_rejects_invalid_context_without_writing() {
+        let dir = tempdir().unwrap();
+        let err = create(dir.path(), instantiated("carol", "sideways")).unwrap_err();
+        let msg = err.to_string();
+        assert!(
+            msg.contains("isolated") && msg.contains("inline"),
+            "error must name the valid contexts, got {msg}"
+        );
+        assert!(
+            !dir.path().join("personas/carol.md").exists(),
+            "no persona file on rejected context"
+        );
+    }
+
+    #[test]
+    fn update_rejects_invalid_context_without_changing_file() {
+        let dir = tempdir().unwrap();
+        create(dir.path(), instantiated("carol", "isolated")).unwrap();
+        let path = dir.path().join("personas/carol.md");
+        let before = std::fs::read_to_string(&path).unwrap();
+        let err = update(
+            dir.path(),
+            "carol",
+            PersonaPatch {
+                context: Some("sideways".to_string()),
+                role: Some("changed".to_string()),
+                ..Default::default()
+            },
+        )
+        .unwrap_err();
+        assert!(err.to_string().contains("isolated"), "got {err}");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), before);
     }
 }
