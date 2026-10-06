@@ -1,0 +1,53 @@
+<task-notification>
+<task-id>adf59bc9dfe1c6655</task-id>
+<tool-use-id>toolu_019tfiV76xxZbRK6829AuArZ</tool-use-id>
+<output-file>/tmp/claude-1000/-home-v0id-Documents-repos-residual-cli/1545ee19-0907-479f-95e9-7190f213be46/tasks/adf59bc9dfe1c6655.output</output-file>
+<status>completed</status>
+<summary>Agent "Fix clippy warnings" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>`cargo clippy --all-targets -- --deny warnings` now passes, and everything is in one commit, `baba635` (`general - fix clippy warnings and remove dead code`). The pre-commit hook passed. `cargo fmt --check` is clean.
+
+**Tests:** 371 unit + 4 + 5 + 30 + 19 pass, all green. Unit tests dropped from 381 to 371. The 10 missing tests were self-tests of the dead code I deleted (the force, purpose, stressor, outsiders, lexicon-continuity and `structure/mod.rs` grouping tests, plus the storage-banner test).
+
+**Deleted** (unused everywhere, or only exercised by their own tests):
+- Whole files: `structure/analysis/{force,purposes,stressors,outsiders}.rs` and `structure/definition/iterations.rs`. That covers `ForceKind`, `Force`, `Purpose`, `Stressor`, `AudienceChannel`, `AudiencePrior`, `Iteration` and the audience routing functions (including `route_for_audience`).
+- `skills/research.rs` and `storage/research.rs`, which held only `save`.
+- `structure/mod.rs`: `AttractorKeyed`, `group_by_attractor`, `sort_by_attractor`, `filter_architecture_set`.
+- `definition/components.rs::filter_architecture_set`.
+- In lexicon: `Term::new`, `text_uses_term`, `check_force_lexicon_continuity`.
+- Standalone functions: `config::residual_dir`, `skills::{generate_completions, generate_man, install_hook}`, `storage::{effective_metadata_dir, print_storage_banner}`, `git_sidecar::{effective_residual_dir, format_storage_banner}`.
+- Methods and test helper: `SessionLock::release`, `CommitMsgVerdict::messages`, `render_meta_force_item`, `render_meta_attractor_item`, and the `make_purpose` test helper.
+- Fields: `MigratedV3.format_version` (the test now checks `storage.format_version`) and `MigrateSidecarReport.config_path`.
+- I also removed the `structure-analysis-outsiders` line from `ARCHITECTURE.md` and the `load_landscape_snapshot_from_dir` re-export in `view/mod.rs`.
+
+**Gated with `#[cfg(test)]`** (only tests use them):
+- `Config::for_test_residual_dir` (and the `Path` import it needs)
+- `Matrix::hyperliminal_pairs`
+- `skills::install::installed_version`
+- `storage::attractors::exists`
+- `storage::components::{append, append_idempotent, set_status}`
+- `git_sidecar::tag_scan_sources`
+- `verification::{check_one_way_tags, policy_from_storage_config}`
+- `view::snapshot::load_landscape_snapshot_from_dir`
+- `static_export::{extract_snapshot_json, SNAPSHOT_ELEMENT_ID}`
+- `Attractor::new` and `Residue::new`
+
+**Mechanical lints:** fixed as clippy suggested. That covers the needless borrows, two new type aliases (`ResidueCells`, `NaiveAttractorRow`), `from_ref`, `strip_prefix`, `contains`, `unwrap_or_default`, the redundant closure, `find`, the range check, `format!` and the unused imports and variable.
+
+**Allows added:** none.
+
+**Open points:**
+- `residual/iterations/tdd-implement-defense-ledger-plan.md` still mentions `structure-analysis-outsiders` and `outsiders.rs`. I left it alone as a historical plan document.
+- The `structure-analysis-outsiders` and `skills-research` component names may still be in `residual/components.csv`. I didn't check or touch the CSVs.</result>
+<usage><subagent_tokens>87608</subagent_tokens><tool_uses>32</tool_uses><duration_ms>256074</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>b4iwzfb2n</task-id>
+<tool-use-id>REDACTED</tool-use-id>
+<output-file>/tmp/claude-1000/-home-v0id-Documents-repos-residual-cli/1545ee19-0907-479f-95e9-7190f213be46/tasks/b4iwzfb2n.output</output-file>
+<status>completed</status>
+<summary>Background command "Keepalive tick" completed (exit code 0)</summary>
+</task-notification>
