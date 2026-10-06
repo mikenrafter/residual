@@ -1,0 +1,269 @@
+{
+  "cli_version": "0.11.3",
+  "checkpoint_id": "db4854d56e6f",
+  "session_id": "1545ee19-0907-479f-95e9-7190f213be46",
+  "strategy": "manual-commit",
+  "created_at": "2026-10-06T21:22:41.677817045Z",
+  "branch": "view-landscape",
+  "checkpoints_count": 23,
+  "save_step_count": 3,
+  "files_touched": [
+    "src/cli.rs",
+    "src/cli_schema.rs",
+    "src/config.rs",
+    "src/nkp/criticality.rs",
+    "src/nkp/matrix.rs",
+    "src/skills/context.rs",
+    "src/skills/guru/mod.rs",
+    "src/skills/hooks.rs",
+    "src/skills/install.rs",
+    "src/skills/mod.rs",
+    "src/skills/personas.rs",
+    "src/skills/phases.rs",
+    "src/storage/components.rs",
+    "src/storage/defense/artifacts.rs",
+    "src/storage/defense/meta_attractors.rs",
+    "src/storage/defense/meta_purposes.rs",
+    "src/storage/defense/meta_stressors.rs",
+    "src/storage/format.rs",
+    "src/storage/integrity/migration.rs",
+    "src/storage/integrity/sessions.rs",
+    "src/storage/iterations.rs",
+    "src/storage/mod.rs",
+    "src/storage/purposes.rs",
+    "src/storage/residues.rs",
+    "src/storage/stressors.rs",
+    "src/structure/analysis/force.rs",
+    "src/structure/analysis/nkp.rs",
+    "src/structure/analysis/outsiders.rs",
+    "src/structure/analysis/purposes.rs",
+    "src/structure/analysis/residues.rs",
+    "src/structure/analysis/tag_scan.rs",
+    "src/structure/defense/mod.rs",
+    "src/structure/definition/components.rs",
+    "src/structure/mod.rs",
+    "src/tags.rs",
+    "src/verification/commit_msg.rs",
+    "src/verification/mod.rs",
+    "src/verification/walk_reminder.rs",
+    "src/verify.rs",
+    "src/view/mod.rs",
+    "src/view/snapshot.rs",
+    "src/view/static_export.rs",
+    "tests/a02_terminology_drift.rs",
+    "tests/completions_coverage.rs",
+    "tests/integration.rs"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-opus-5-5[1m]",
+  "turn_id": "fa8c4a12c9e9",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 766,
+    "cache_creation_tokens": 562356,
+    "cache_read_tokens": 52111510,
+    "output_tokens": 232432,
+    "api_call_count": 336,
+    "subagent_tokens": {
+      "input_tokens": 64,
+      "cache_creation_tokens": 55368,
+      "cache_read_tokens": 1085701,
+      "output_tokens": 8940,
+      "api_call_count": 32
+    }
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "claude-skill-toolu_01BvgbhXHdDinCgnFWwQHaXD",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "residual-naive-draft"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "a60b627f7abb",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 1222,
+        "end": 1223,
+        "entry_ids": [
+          "12ef8a4e-3246-4334-ad47-547f697d1c34"
+        ],
+        "tool_use_id": "toolu_01BvgbhXHdDinCgnFWwQHaXD"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_01BvgbhXHdDinCgnFWwQHaXD"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: residual-naive-draft",
+        "default_collapsed": true
+      }
+    },
+    {
+      "id": "claude-skill-toolu_01BwHcpuKoaYMZD2p2Ncdtds",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "rg-implement"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "fa8c4a12c9e9",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 3122,
+        "end": 3123,
+        "entry_ids": [
+          "1ad3fa9a-a9e9-4d8d-94c5-5c566ad110d0"
+        ],
+        "tool_use_id": "toolu_01BwHcpuKoaYMZD2p2Ncdtds"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_01BwHcpuKoaYMZD2p2Ncdtds"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: rg-implement",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 34
+  },
+  "initial_attribution": {
+    "calculated_at": "2026-10-06T21:22:41.045415613Z",
+    "agent_lines": 0,
+    "agent_removed": 0,
+    "human_added": 0,
+    "human_modified": 2383,
+    "human_removed": 0,
+    "total_committed": 0,
+    "total_lines_changed": 2383,
+    "agent_percentage": 0,
+    "metric_version": 2
+  },
+  "prompt_attributions": [
+    {
+      "checkpoint_number": 2,
+      "user_lines_added": 1736,
+      "user_lines_removed": 648,
+      "agent_lines_added": 0,
+      "agent_lines_removed": 0,
+      "user_added_per_file": {
+        ".claude/scheduled_tasks.lock": 1,
+        "src/cli.rs": 50,
+        "src/cli_schema.rs": 3,
+        "src/config.rs": 31,
+        "src/nkp/criticality.rs": 12,
+        "src/nkp/matrix.rs": 14,
+        "src/skills/context.rs": 183,
+        "src/skills/guru/mod.rs": 12,
+        "src/skills/hooks.rs": 22,
+        "src/skills/install.rs": 32,
+        "src/skills/mod.rs": 91,
+        "src/skills/personas.rs": 7,
+        "src/skills/phases.rs": 1,
+        "src/storage/components.rs": 10,
+        "src/storage/defense/artifacts.rs": 16,
+        "src/storage/defense/meta_attractors.rs": 3,
+        "src/storage/defense/meta_purposes.rs": 3,
+        "src/storage/defense/meta_stressors.rs": 3,
+        "src/storage/format.rs": 9,
+        "src/storage/integrity/migration.rs": 55,
+        "src/storage/integrity/sessions.rs": 15,
+        "src/storage/iterations.rs": 17,
+        "src/storage/mod.rs": 11,
+        "src/storage/purposes.rs": 3,
+        "src/storage/residues.rs": 7,
+        "src/storage/stressors.rs": 3,
+        "src/structure/analysis/force.rs": 4,
+        "src/structure/analysis/nkp.rs": 2,
+        "src/structure/analysis/outsiders.rs": 13,
+        "src/structure/analysis/purposes.rs": 8,
+        "src/structure/analysis/residues.rs": 1,
+        "src/structure/analysis/tag_scan.rs": 2,
+        "src/structure/defense/mod.rs": 24,
+        "src/structure/definition/components.rs": 1,
+        "src/structure/mod.rs": 1,
+        "src/tags.rs": 78,
+        "src/verification/commit_msg.rs": 26,
+        "src/verification/mod.rs": 1,
+        "src/verification/walk_reminder.rs": 15,
+        "src/verify.rs": 127,
+        "src/view/mod.rs": 22,
+        "src/view/snapshot.rs": 93,
+        "src/view/static_export.rs": 4,
+        "tests/a02_terminology_drift.rs": 5,
+        "tests/completions_coverage.rs": 6,
+        "tests/integration.rs": 689
+      },
+      "user_removed_per_file": {
+        "src/cli.rs": 26,
+        "src/cli_schema.rs": 1,
+        "src/config.rs": 8,
+        "src/nkp/criticality.rs": 3,
+        "src/nkp/matrix.rs": 34,
+        "src/skills/context.rs": 83,
+        "src/skills/guru/mod.rs": 2,
+        "src/skills/hooks.rs": 9,
+        "src/skills/install.rs": 12,
+        "src/skills/mod.rs": 24,
+        "src/skills/personas.rs": 1,
+        "src/skills/phases.rs": 1,
+        "src/storage/components.rs": 10,
+        "src/storage/defense/artifacts.rs": 4,
+        "src/storage/defense/meta_attractors.rs": 1,
+        "src/storage/defense/meta_purposes.rs": 1,
+        "src/storage/defense/meta_stressors.rs": 1,
+        "src/storage/format.rs": 5,
+        "src/storage/integrity/migration.rs": 28,
+        "src/storage/integrity/sessions.rs": 3,
+        "src/storage/iterations.rs": 3,
+        "src/storage/mod.rs": 3,
+        "src/storage/purposes.rs": 1,
+        "src/storage/residues.rs": 14,
+        "src/storage/stressors.rs": 1,
+        "src/structure/analysis/force.rs": 1,
+        "src/structure/analysis/nkp.rs": 2,
+        "src/structure/analysis/outsiders.rs": 10,
+        "src/structure/analysis/purposes.rs": 2,
+        "src/structure/analysis/residues.rs": 3,
+        "src/structure/analysis/tag_scan.rs": 2,
+        "src/structure/defense/mod.rs": 8,
+        "src/structure/definition/components.rs": 4,
+        "src/structure/mod.rs": 3,
+        "src/tags.rs": 20,
+        "src/verification/commit_msg.rs": 26,
+        "src/verification/mod.rs": 1,
+        "src/verification/walk_reminder.rs": 15,
+        "src/verify.rs": 42,
+        "src/view/mod.rs": 7,
+        "src/view/snapshot.rs": 66,
+        "src/view/static_export.rs": 1,
+        "tests/a02_terminology_drift.rs": 1,
+        "tests/completions_coverage.rs": 1,
+        "tests/integration.rs": 154
+      }
+    },
+    {
+      "checkpoint_number": 3,
+      "user_lines_added": 1,
+      "user_lines_removed": 0,
+      "agent_lines_added": 1735,
+      "agent_lines_removed": 648,
+      "user_added_per_file": {
+        ".claude/scheduled_tasks.lock": 1
+      }
+    }
+  ]
+}
