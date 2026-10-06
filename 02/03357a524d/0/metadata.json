@@ -1,0 +1,136 @@
+{
+  "cli_version": "0.11.3",
+  "checkpoint_id": "0203357a524d",
+  "session_id": "1545ee19-0907-479f-95e9-7190f213be46",
+  "strategy": "manual-commit",
+  "created_at": "2026-10-06T21:40:00.802336301Z",
+  "branch": "view-landscape",
+  "checkpoints_count": 2,
+  "save_step_count": 2,
+  "files_touched": [
+    "src/cli.rs",
+    "src/skills/hooks.rs",
+    "src/storage/config.rs",
+    "src/storage/git_sidecar.rs",
+    "src/verification/git_hook.rs"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-opus-5-5",
+  "turn_id": "65a9175e0eb1",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 826,
+    "cache_creation_tokens": 661518,
+    "cache_read_tokens": 54458462,
+    "output_tokens": 247626,
+    "api_call_count": 363,
+    "subagent_tokens": {
+      "input_tokens": 44,
+      "cache_creation_tokens": 89157,
+      "cache_read_tokens": 1323542,
+      "output_tokens": 18805,
+      "api_call_count": 22
+    }
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "claude-skill-toolu_01BvgbhXHdDinCgnFWwQHaXD",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "residual-naive-draft"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "54539544e0db",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 1222,
+        "end": 1223,
+        "entry_ids": [
+          "12ef8a4e-3246-4334-ad47-547f697d1c34"
+        ],
+        "tool_use_id": "toolu_01BvgbhXHdDinCgnFWwQHaXD"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_01BvgbhXHdDinCgnFWwQHaXD"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: residual-naive-draft",
+        "default_collapsed": true
+      }
+    },
+    {
+      "id": "claude-skill-toolu_01BwHcpuKoaYMZD2p2Ncdtds",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "rg-implement"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "54539544e0db",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 3122,
+        "end": 3123,
+        "entry_ids": [
+          "1ad3fa9a-a9e9-4d8d-94c5-5c566ad110d0"
+        ],
+        "tool_use_id": "toolu_01BwHcpuKoaYMZD2p2Ncdtds"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_01BwHcpuKoaYMZD2p2Ncdtds"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: rg-implement",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 3
+  },
+  "initial_attribution": {
+    "calculated_at": "2026-10-06T21:40:00.479862799Z",
+    "agent_lines": 0,
+    "agent_removed": 0,
+    "human_added": 1094,
+    "human_modified": 2,
+    "human_removed": 0,
+    "total_committed": 1094,
+    "total_lines_changed": 1096,
+    "agent_percentage": 0,
+    "metric_version": 2
+  },
+  "prompt_attributions": [
+    {
+      "checkpoint_number": 2,
+      "user_lines_added": 165,
+      "user_lines_removed": 2,
+      "agent_lines_added": 0,
+      "agent_lines_removed": 0,
+      "user_added_per_file": {
+        ".claude/scheduled_tasks.lock": 1,
+        "src/cli.rs": 27,
+        "src/skills/hooks.rs": 7,
+        "src/storage/config.rs": 2,
+        "src/storage/git_sidecar.rs": 121,
+        "src/verification/git_hook.rs": 7
+      },
+      "user_removed_per_file": {
+        "src/skills/hooks.rs": 1,
+        "src/verification/git_hook.rs": 1
+      }
+    }
+  ]
+}
