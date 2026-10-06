@@ -345,7 +345,7 @@ mod tests {
         let expected = [
             ("atam", 4),
             ("fmea", 4),
-            ("integrate", 4),
+            ("integrate", 5),
             ("naive-draft", 4),
             ("stressor-walk", 6),
             ("purpose-walk", 5),

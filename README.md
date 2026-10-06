@@ -180,6 +180,8 @@ residual list stressors / purposes / attractors / pairings / terminology / resid
 
 Metadata writes require a short-lived authorization when the git sidecar is enabled: `residual write authorize` (default 30 minutes) before your first `add`/`update`/`remove` of a session. This is a deliberate friction point, not a bug — it keeps agents from mutating the ledger outside an intentional working session.
 
+In a linked git worktree, the sidecar gives each worktree its own metadata branch, `<base>--wt-<worktree name>`, so parallel worktrees don't overwrite each other's ledger. The branch is forked from the base metadata branch on the first write; reads use it when it exists and the base otherwise. When the worktree's work is done, merge it back with `residual branch merge-worktree <name>` (`--commit-msg`, `--push` optional). `residual skill data integrate` lists worktree branches that are still unmerged. This is on by default; set `worktree_branch = false` under `[storage]` to have every worktree share the main metadata branch.
+
 ## Defense Ledger
 
 A parallel, isolated ledger for **meta forces** — pressure on the *practice* of residuality itself (management skepticism, org friction, prospect objections) rather than on the project under architecture. It never mixes with the main stressors/purposes/attractors:
