@@ -1,0 +1,7 @@
+{
+  "tool_use_id": "toolu_01ATHaMqQ8sfhzg6LMHpRGR8",
+  "agent_id": "a59e621fbf507fd1b",
+  "subagent_type": "sonnet-high",
+  "task_description": "Provenance migration with Entire scan",
+  "started_at": "2026-10-06T16:17:35.918376053-06:00"
+}
