@@ -1,0 +1,58 @@
+{
+  "cli_version": "0.11.3",
+  "checkpoint_id": "e59b752652fc",
+  "strategy": "manual-commit",
+  "branch": "view-landscape",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "src/skills/guru/mod.rs",
+    "src/skills/hooks.rs",
+    "src/skills/mod.rs",
+    "src/skills/personas.rs",
+    "src/storage/components.rs",
+    "src/storage/defense/meta_attractors.rs",
+    "src/storage/defense/meta_purposes.rs",
+    "src/storage/defense/meta_stressors.rs",
+    "src/storage/format.rs",
+    "src/storage/integrity/migration.rs",
+    "src/storage/iterations.rs",
+    "src/storage/purposes.rs",
+    "src/storage/stressors.rs",
+    "src/structure/analysis/attractors.rs",
+    "src/structure/analysis/force.rs",
+    "src/structure/analysis/mod.rs",
+    "src/structure/analysis/outsiders.rs",
+    "src/structure/analysis/purposes.rs",
+    "src/structure/analysis/residues.rs",
+    "src/structure/analysis/stressors.rs",
+    "src/structure/definition/components.rs",
+    "src/structure/definition/iterations.rs",
+    "src/structure/definition/lexicon.rs",
+    "src/structure/definition/mod.rs",
+    "src/structure/mod.rs",
+    "src/verification/commit_msg.rs"
+  ],
+  "sessions": [
+    {
+      "metadata": "/e5/9b752652fc/0/metadata.json",
+      "transcript": "/e5/9b752652fc/0/full.jsonl",
+      "compact_transcript": "/e5/9b752652fc/0/transcript.jsonl",
+      "content_hash": "/e5/9b752652fc/0/content_hash.txt",
+      "prompt": "/e5/9b752652fc/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 798,
+    "cache_creation_tokens": 645224,
+    "cache_read_tokens": 53194562,
+    "output_tokens": 238906,
+    "api_call_count": 351,
+    "subagent_tokens": {
+      "input_tokens": 88,
+      "cache_creation_tokens": 106590,
+      "cache_read_tokens": 1479531,
+      "output_tokens": 16646,
+      "api_call_count": 44
+    }
+  }
+}

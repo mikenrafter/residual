@@ -1,0 +1,193 @@
+{
+  "cli_version": "0.11.3",
+  "checkpoint_id": "e59b752652fc",
+  "session_id": "1545ee19-0907-479f-95e9-7190f213be46",
+  "strategy": "manual-commit",
+  "created_at": "2026-10-06T21:29:30.742390925Z",
+  "branch": "view-landscape",
+  "checkpoints_count": 1,
+  "save_step_count": 1,
+  "files_touched": [
+    "src/skills/guru/mod.rs",
+    "src/skills/hooks.rs",
+    "src/skills/mod.rs",
+    "src/skills/personas.rs",
+    "src/storage/components.rs",
+    "src/storage/defense/meta_attractors.rs",
+    "src/storage/defense/meta_purposes.rs",
+    "src/storage/defense/meta_stressors.rs",
+    "src/storage/format.rs",
+    "src/storage/integrity/migration.rs",
+    "src/storage/iterations.rs",
+    "src/storage/purposes.rs",
+    "src/storage/stressors.rs",
+    "src/structure/analysis/attractors.rs",
+    "src/structure/analysis/force.rs",
+    "src/structure/analysis/mod.rs",
+    "src/structure/analysis/outsiders.rs",
+    "src/structure/analysis/purposes.rs",
+    "src/structure/analysis/residues.rs",
+    "src/structure/analysis/stressors.rs",
+    "src/structure/definition/components.rs",
+    "src/structure/definition/iterations.rs",
+    "src/structure/definition/lexicon.rs",
+    "src/structure/definition/mod.rs",
+    "src/structure/mod.rs",
+    "src/verification/commit_msg.rs"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-opus-5-5",
+  "turn_id": "54539544e0db",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 798,
+    "cache_creation_tokens": 645224,
+    "cache_read_tokens": 53194562,
+    "output_tokens": 238906,
+    "api_call_count": 351,
+    "subagent_tokens": {
+      "input_tokens": 88,
+      "cache_creation_tokens": 106590,
+      "cache_read_tokens": 1479531,
+      "output_tokens": 16646,
+      "api_call_count": 44
+    }
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "claude-skill-toolu_01BvgbhXHdDinCgnFWwQHaXD",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "residual-naive-draft"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "54539544e0db",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 1222,
+        "end": 1223,
+        "entry_ids": [
+          "12ef8a4e-3246-4334-ad47-547f697d1c34"
+        ],
+        "tool_use_id": "toolu_01BvgbhXHdDinCgnFWwQHaXD"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_01BvgbhXHdDinCgnFWwQHaXD"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: residual-naive-draft",
+        "default_collapsed": true
+      }
+    },
+    {
+      "id": "claude-skill-toolu_01BwHcpuKoaYMZD2p2Ncdtds",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "rg-implement"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "54539544e0db",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 3122,
+        "end": 3123,
+        "entry_ids": [
+          "1ad3fa9a-a9e9-4d8d-94c5-5c566ad110d0"
+        ],
+        "tool_use_id": "toolu_01BwHcpuKoaYMZD2p2Ncdtds"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_01BwHcpuKoaYMZD2p2Ncdtds"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: rg-implement",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 1
+  },
+  "initial_attribution": {
+    "calculated_at": "2026-10-06T21:29:30.217452762Z",
+    "agent_lines": 0,
+    "agent_removed": 0,
+    "human_added": 0,
+    "human_modified": 23,
+    "human_removed": 635,
+    "total_committed": 0,
+    "total_lines_changed": 756,
+    "agent_percentage": 0,
+    "metric_version": 2
+  },
+  "prompt_attributions": [
+    {
+      "checkpoint_number": 1,
+      "user_lines_added": 38,
+      "user_lines_removed": 620,
+      "agent_lines_added": 0,
+      "agent_lines_removed": 0,
+      "user_added_per_file": {
+        ".claude/scheduled_tasks.lock": 1,
+        "src/skills/guru/mod.rs": 1,
+        "src/skills/hooks.rs": 6,
+        "src/skills/mod.rs": 1,
+        "src/skills/personas.rs": 1,
+        "src/storage/components.rs": 2,
+        "src/storage/defense/meta_attractors.rs": 1,
+        "src/storage/defense/meta_purposes.rs": 1,
+        "src/storage/defense/meta_stressors.rs": 1,
+        "src/storage/format.rs": 8,
+        "src/storage/integrity/migration.rs": 4,
+        "src/storage/iterations.rs": 1,
+        "src/storage/purposes.rs": 1,
+        "src/storage/stressors.rs": 1,
+        "src/structure/analysis/attractors.rs": 1,
+        "src/structure/analysis/residues.rs": 1,
+        "src/structure/definition/lexicon.rs": 1,
+        "src/structure/definition/mod.rs": 1,
+        "src/structure/mod.rs": 1,
+        "src/verification/commit_msg.rs": 3
+      },
+      "user_removed_per_file": {
+        "src/skills/guru/mod.rs": 1,
+        "src/skills/hooks.rs": 6,
+        "src/skills/mod.rs": 1,
+        "src/skills/personas.rs": 2,
+        "src/storage/components.rs": 2,
+        "src/storage/defense/meta_attractors.rs": 1,
+        "src/storage/defense/meta_purposes.rs": 1,
+        "src/storage/defense/meta_stressors.rs": 1,
+        "src/storage/format.rs": 11,
+        "src/storage/integrity/migration.rs": 4,
+        "src/storage/iterations.rs": 2,
+        "src/storage/purposes.rs": 1,
+        "src/storage/stressors.rs": 1,
+        "src/structure/analysis/force.rs": 102,
+        "src/structure/analysis/mod.rs": 4,
+        "src/structure/analysis/outsiders.rs": 157,
+        "src/structure/analysis/purposes.rs": 68,
+        "src/structure/analysis/stressors.rs": 31,
+        "src/structure/definition/components.rs": 7,
+        "src/structure/definition/iterations.rs": 30,
+        "src/structure/definition/lexicon.rs": 91,
+        "src/structure/definition/mod.rs": 2,
+        "src/structure/mod.rs": 92,
+        "src/verification/commit_msg.rs": 2
+      }
+    }
+  ]
+}
