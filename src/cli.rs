@@ -1,3 +1,4 @@
+// @component: cli
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 

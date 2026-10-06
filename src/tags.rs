@@ -1,3 +1,4 @@
+// @component: structure-analysis-tag-scan
 use crate::cli::TagOp;
 use crate::config::Config;
 use anyhow::Result;

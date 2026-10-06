@@ -1,3 +1,4 @@
+// @component: storage
 use crate::cli::{
     AddTarget, DismissReasonArg, DismissTarget, ListTarget, RemoveTarget, UpdateTarget,
 };

@@ -1,3 +1,4 @@
+// @component: storage-config
 //! Storage.Config — THE config TOML (format_version v4; v3 on disk migrated): app + verify policy keys.
 //!
 //! Owns format_version, change_detection, AND verification policy

@@ -1,3 +1,4 @@
+// @component: structure-defense-analysis
 //! Meta-purposes — MP-* namespace in defense/meta-purposes.csv only.
 
 use anyhow::Result;

@@ -1,3 +1,4 @@
+// @component: verification-git-hook
 //! Walk cadence reminders — purpose-walk and stressor-walk overdue prompts (P-23, S-46).
 
 use anyhow::{Context, Result};

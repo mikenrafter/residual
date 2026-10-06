@@ -1,3 +1,4 @@
+// @component: structure-analysis-outsiders
 //! Outsider / audience analysis — artifact routing and channel safety (S-52).
 
 use anyhow::{bail, Result};

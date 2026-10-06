@@ -1,3 +1,4 @@
+// @component: verification
 use crate::cli::VerifyCheck;
 use crate::config::Config;
 use anyhow::{bail, Result};

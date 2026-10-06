@@ -1,3 +1,4 @@
+// @component: structure-analysis-force
 //! Force schema — 1/2 of a residue (the purpose/stressor inside it).
 //!
 //! A force carries naive_change + outcomes + shortname. It does **not** carry

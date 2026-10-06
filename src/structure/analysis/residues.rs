@@ -1,3 +1,4 @@
+// @component: structure-analysis-residues
 //! +/- Residues schema — force ↔ component mapping.
 
 pub const WHOLE_SYSTEM_STATUS: &str = "whole-system-residue";

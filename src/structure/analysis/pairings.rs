@@ -1,3 +1,4 @@
+// @component: structure-analysis-pairings
 //! Pairings schema — two attractors at opposite poles (north, south) of one
 //! labeled dimension. Each attractor belongs to at most one pairing. A pole
 //! carries no valence: it is separate from the attractor's positive and

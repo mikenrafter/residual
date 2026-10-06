@@ -1,3 +1,4 @@
+// @component: structure-analysis-attractors
 //! Attractors schema — positive_state + negative_state; no valence field.
 //!
 //! Legacy CSV may still store valence until migration.

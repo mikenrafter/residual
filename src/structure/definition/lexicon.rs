@@ -1,3 +1,4 @@
+// @component: structure-definition-lexicon
 //! Lexicon schema — terms (+ aliases).
 
 use serde::{Deserialize, Serialize};

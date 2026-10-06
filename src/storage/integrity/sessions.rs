@@ -1,3 +1,4 @@
+// @component: storage-sessions
 //! Sessions — locks, change-detection hash, append logic, flag when diff/--force is needed.
 
 use anyhow::{bail, Context, Result};

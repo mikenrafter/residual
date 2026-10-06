@@ -1,3 +1,4 @@
+// @component: structure-analysis-pairings
 //! pairing-dismissals.csv — candidate pairings the operator turned down, with
 //! a reason (weak | slot-taken). Absent file means no dismissals.
 

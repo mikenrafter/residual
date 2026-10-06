@@ -1,3 +1,4 @@
+// @component: skills-walk-personas
 use anyhow::Result;
 use std::path::Path;
 
