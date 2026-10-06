@@ -1,0 +1,282 @@
+<task-notification>
+<task-id>b3ffu7tds</task-id>
+<tool-use-id>toolu_01GqX7HcTHQcFc97SiekRq1f</tool-use-id>
+<output-file>/tmp/claude-1000/-home-v0id-Documents-repos-residual-cli/1545ee19-0907-479f-95e9-7190f213be46/tasks/b3ffu7tds.output</output-file>
+<status>completed</status>
+<summary>Background command "Keepalive tick" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>a862890b08e4decfb</task-id>
+<tool-use-id>REDACTED</tool-use-id>
+<output-file>/tmp/claude-1000/-home-v0id-Documents-repos-residual-cli/1545ee19-0907-479f-95e9-7190f213be46/tasks/a862890b08e4decfb.output</output-file>
+<status>completed</status>
+<summary>Agent "Green: integrate data + docs" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>Phase 3 is done: the full suite, clippy and fmt are clean, and HEAD's own devshell builds again.
+
+**Commit:** `8cdd6bb` skills-phases: S-76: list unmerged worktree metadata branches for integrate. This is one commit, with the docs included. The pre-commit hook passed (`residual verify all` OK) and nothing was bypassed. It printed only the usual walk reminders and a warn-only commit-msg hint.
+
+**Verification:**
+- **Clippy and fmt:** `cargo clippy --all-targets -- --deny warnings` and `cargo fmt --check` are both clean.
+- **HEAD devshell:** `nix develop "git+file://$PWD?rev=8cdd6bb" -c true` exits 0.
+- **Test counts per target:**
+
+| Target | Passed | Failed |
+|---|---|---|
+| unit (src/main.rs) | 409 | 0 |
+| a02_terminology_drift | 4 | 0 |
+| completions_coverage | 6 | 0 |
+| integration | 30 | 0 |
+| p35_attractor_pairing | 19 | 0 |
+| s76_worktree_metadata_split | 3 | 0 |
+
+**Files changed (all under `/home/v0id/Documents/repos/residual-cli`):**
+- `src/skills/context.rs`: new `worktree_branches_section(cfg)`, called only for the `integrate` skill.
+  - It emits `## Unmerged worktree metadata branches`, with one line per unmerged branch giving the branch, its base, and the hint `residual branch merge-worktree &lt;worktree&gt;`.
+  - It returns an empty string when the sidecar is disabled, when nothing is unmerged, or when the config parse or git listing fails. Git errors therefore never break `skill data`.
+- `src/cli/help.rs`: fish completions now include a top-level `branch` command, its subcommands (`init edit save merge merge-worktree sync-commit`), and the `--commit-msg` and `--push` flags.
+- `src/skills/definitions/integrate/SKILL.md`: version 4 → 5, plus a new process step 8. It tells the agent to review the section and propose `merge-worktree` for each branch the operator approves, and never to merge unprompted.
+- `src/skills/mod.rs`: the `skill_versions_bumped_for_pairings` test now expects integrate at version 5.
+- `README.md`: a short paragraph after the write-authorization note covering `worktree_branch` (default true, per-worktree branch created on first write, `false` shares the main branch) and `residual branch merge-worktree`.
+
+The SKILLS table in `src/skills/mod.rs` has no version column. The version lives only in the SKILL.md front matter, so that is where I bumped it.
+
+I did not change any phase-1 tests, and I did not touch the csv files or the hook configs.</result>
+<usage><subagent_tokens>47426</subagent_tokens><tool_uses>11</tool_uses><duration_ms>105599</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>b1cyp5xm6</task-id>
+<tool-use-id>REDACTED</tool-use-id>
+<output-file>/tmp/claude-1000/-home-v0id-Documents-repos-residual-cli/1545ee19-0907-479f-95e9-7190f213be46/tasks/b1cyp5xm6.output</output-file>
+<status>completed</status>
+<summary>Background command "Keepalive tick" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>ac235bf056d3813b1</task-id>
+<tool-use-id>toolu_01T5vK82Hoa7H4G52mMja9HS</tool-use-id>
+<output-file>/tmp/claude-1000/-home-v0id-Documents-repos-residual-cli/1545ee19-0907-479f-95e9-7190f213be46/tasks/ac235bf056d3813b1.output</output-file>
+<status>completed</status>
+<summary>Agent "Tag implemented components" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>Committed as `40d81be` on `tag-components`, with the pre-commit hook run and not bypassed. `residual tag scan` shows 0 dangling tags and every actual component now appears. `cargo test` passes (409 unit tests plus the integration suites) and `residual verify all` is OK.
+
+## Problem running from the worktree
+- **Branch build:** `nix develop "git+file://$PWD?rev=…" -c residual …` works in the worktree. `verify all`, `tag scan` and `tag report` all ran, and the sidecar `components.csv` and `residues.csv` were readable.
+- **Stale PATH binary:** the first plain `git commit` failed in the pre-commit hook. The hook calls `residual` from PATH, which is `/run/current-system/sw/bin/residual` (0.2.0, no worktree support). Run from the worktree, that binary fails with `Error: Not a directory (os error 20)` on `residual verify all`.
+- **Workaround:** I re-ran the commit as `nix develop &lt;flake&gt; -c git commit …`. The hook then used the branch build and passed.
+- **Open:** any worktree commit outside `nix develop` will hit the same error until the system `residual` is updated.
+- **Bundle-freshness test:** `web/bun test` can't run in the worktree because `web/node_modules` is missing (`Cannot find module '@happy-dom/global-registrator'`). I checked it by hand instead: `bun build src/main.ts …` gives output byte-identical to `web/generated/app.js`.
+
+## Files tagged
+The commit touches 63 files, each with one `// @component:` line at line 1. `src/skills/research.rs` already had its tag.
+
+| Component | Files |
+|---|---|
+| cli | `src/cli.rs` |
+| cli-help | `src/cli/help.rs` |
+| skills-walk-personas | `src/skills/personas.rs` |
+| skills-research | `src/skills/research.rs` (already tagged) |
+| skills-phases | `src/skills/phases.rs`, `src/skills/context.rs`, `src/skills/mod.rs` |
+| skills-installer | `src/skills/mod.rs`, `src/skills/installer.rs`, `src/skills/install.rs` |
+| skills-guru | `src/skills/guru/mod.rs` |
+| skill-hooks | `src/skills/hooks.rs` |
+| skills-defense-walk | `src/skills/context.rs` |
+| skills-defense-personas, structure-defense-strategy, structure-defense-progress, structure-defense-pitches | `src/storage/defense/artifacts.rs` (one file serves all four) |
+| verification | `src/verification/mod.rs`, `src/verify.rs`, `src/verification/commit_msg.rs`, `src/nkp/criticality.rs` |
+| verification-git-hook | `src/verification/git_hook.rs`, `src/verification/walk_reminder.rs` |
+| structure | `src/structure/mod.rs` |
+| structure-analysis | `src/structure/analysis/mod.rs`, `src/structure/analysis/nkp.rs`, `src/nkp/mod.rs`, `src/nkp/matrix.rs`, `src/nkp/forces.rs`, `src/nkp/residual_index.rs` |
+| structure-analysis-tag-scan | `src/tags.rs`, `src/structure/analysis/tag_scan.rs` |
+| structure-analysis-outsiders | `src/structure/analysis/outsiders.rs` |
+| structure-analysis-force | `src/structure/analysis/force.rs` |
+| structure-analysis-purposes | `src/structure/analysis/purposes.rs`, `src/storage/purposes.rs` |
+| structure-analysis-stressors | `src/structure/analysis/stressors.rs`, `src/storage/stressors.rs` |
+| structure-analysis-attractors | `src/structure/analysis/attractors.rs`, `src/storage/attractors.rs` |
+| structure-analysis-pairings | `src/structure/analysis/pairings.rs`, `src/storage/pairings.rs`, `src/storage/pairing_dismissals.rs` |
+| structure-analysis-residues | `src/structure/analysis/residues.rs`, `src/storage/residues.rs` |
+| structure-definition-lexicon | `src/structure/definition/lexicon.rs`, `src/storage/terminology.rs` |
+| structure-definition-components | `src/structure/definition/components.rs`, `src/storage/components.rs` |
+| structure-definition-iterations | `src/structure/definition/iterations.rs`, `src/storage/iterations.rs` |
+| storage | `src/storage/mod.rs` |
+| storage-config | `src/storage/config.rs` |
+| storage-sessions | `src/storage/integrity/sessions.rs` |
+| storage-migration | `src/storage/integrity/migration.rs` |
+| storage-git-sidecar | `src/storage/git_sidecar.rs`, `src/storage/write_authorization.rs` |
+| storage-branch-sync | `src/storage/git_sidecar.rs` (the `branch_*` and `branch_sync_commit` functions) |
+| storage-format | `src/storage/format.rs` |
+| structure-defense-analysis | `src/structure/defense/mod.rs`, `src/storage/defense/mod.rs`, `src/storage/defense/meta_attractors.rs`, `src/storage/defense/meta_purposes.rs`, `src/storage/defense/meta_stressors.rs` |
+| view-nkp-graph | `web/src/nkp-graph.ts`, `web/src/nkp-hypergraph.ts`, `web/src/nkp-bundle.ts`, `web/src/nkp-seriation.ts`, `web/src/nkp-landscape.ts`, `web/src/landscape-triangular-lattice.ts` |
+
+## Skipped or judgement calls
+- **Proposed components:** `research-study`, `skills-calibration`, `stressor-watch`, `persona-records` and `persona-instantiation` are untagged because they are not actual. `whole-system` and `force` appear as `residues.csv` columns, not in `components.csv`.
+- **No SKILL.md tags:** `tag scan` does not read `.md` or `.html` files (tokei gives them no line-comment token), so SKILL.md files can't carry tags. They are also embedded with `include_str!`, so adding a comment would change what `skill show` prints. `skills-phases` is tagged on its Rust files instead.
+- **skills-defense-walk:** it has no Rust module of its own, only its `SKILL.md` and a `"defense-walk"` branch (with tests) in `src/skills/context.rs`. I tagged `context.rs` so the component appears in the scan. Drop that tag if you'd rather leave it uncovered.
+- **Storage CRUD files:** I also tagged these with the matching structure component: `purposes`, `stressors`, `attractors`, `pairings`, `pairing_dismissals`, `residues`, `terminology`, `components` and `iterations`. Their only job is persisting those artifacts.
+- **Left untagged:**
+  - `src/config.rs` and `src/main.rs`.
+  - `src/cli_schema.rs`.
+  - `src/skills/shared/mod.rs`.
+  - `src/storage/personas.rs` and `src/storage/research.rs` (re-exports).
+  - `src/view/*` and the other `web/src/*` files.
+  - No registered component maps cleanly to the Rust side of `view`.</result>
+<usage><subagent_tokens>62562</subagent_tokens><tool_uses>21</tool_uses><duration_ms>179824</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>b4ozwn80e</task-id>
+<tool-use-id>toolu_018unMDLt64GV5xzXbDYUjD8</tool-use-id>
+<output-file>/tmp/claude-1000/-home-v0id-Documents-repos-residual-cli/1545ee19-0907-479f-95e9-7190f213be46/tasks/b4ozwn80e.output</output-file>
+<status>completed</status>
+<summary>Background command "Keepalive tick" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>a47573511e187729a</task-id>
+<tool-use-id>REDACTED</tool-use-id>
+<output-file>/tmp/claude-1000/-home-v0id-Documents-repos-residual-cli/1545ee19-0907-479f-95e9-7190f213be46/tasks/a47573511e187729a.output</output-file>
+<status>completed</status>
+<summary>Agent "Red tests: persona components" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>Red phase is committed as `6894a0c`, and 72 new tests fail at runtime while all 471 pre-existing tests still pass. Clippy with `--deny warnings` and `cargo fmt --check` are clean, and the pre-commit hook passed. No existing `residual/*.csv` file or hook config was touched.
+
+**Failure counts**
+- Unit tests: 37 new tests fail, 409 pass.
+- `tests/persona_records.rs`: 34 new tests fail, 0 pass.
+- `tests/completions_coverage.rs`: 1 new test fails, 6 pass.
+- `a02_terminology_drift` 4, `integration` 30, `p35_attractor_pairing` 19 and `s76_worktree_metadata_split` 3 all pass.
+- Each failure traces to a stub bail ("unimplemented: …"), a missing behaviour (empty default or ignored flag), or a missing front-matter field/section.
+
+**New tests**
+- **R1:**
+  - `src/storage/provenance.rs`: load of an absent file, `write_all` format, round-trips with empty fields and with commas and quotes, `ensure_file`, `upsert`.
+  - `src/storage/mod.rs`: `init_creates_provenance_csv_with_header`.
+  - `src/storage/integrity/sessions.rs`: `managed_rel_paths_includes_provenance_csv`.
+  - `src/storage/integrity/migration.rs`: `migrate_residual_dir_creates_missing_provenance_csv`.
+  - `tests/persona_records.rs`: `r1_init_…`.
+- **R2:** seven `r2_…` tests cover:
+  - stressor and purpose rows;
+  - repeated `--persona`;
+  - an unknown persona on either, with no writes;
+  - the missing `--proposed-by` stderr note, and its absence when the flag is given.
+- **R3:** `r3_…` tests cover update by id and by shortname, only-given-fields with `--persona` replacing the list, an unknown force, and an unknown persona.
+- **R4:** two `r4_…` tests check `forces: S-01, S-03` per persona, and that stale front-matter `stressor_ids` are ignored.
+- **R5:** `create_writes_no_stressor_ids` and `update_drops_legacy_stressor_ids_but_parse_still_reads_them` in `src/skills/personas.rs`, plus `r5_…` in the CLI file.
+- **R6:**
+  - `migration.rs`: guidance mentions `entire`, `residual update provenance`, `agent` and `--history-scanned`; backfill; existing rows untouched; `stressor_ids` stripped; idempotent.
+  - `tests/persona_records.rs`: six `r6_…` tests, including a final `verify all`.
+- **R7:** two `check_links` unit tests in `src/verify.rs` and two `r7_…` CLI tests.
+- **R8:** three tests in `src/skills/context.rs` (count of 2, absent file giving 3, omitted when all recorded), plus `r8_…` in the CLI file.
+- **I1:** unit tests in `src/skills/personas.rs` (round-trip for `isolated` and `inline`, unset stays `None`, partial update, invalid context rejected on create and update with no write), plus four `i1_…` CLI tests.
+- **I2:**
+  - `src/verify.rs`: two `vendor_monoculture_*` unit tests.
+  - CLI: two `i2_…` tests, each including a positive control, so a build that never warns cannot pass.
+- **I3:** four tests in `src/skills/context.rs` (table with "—" for unset, `devil's-advocate` note, `isolated subagent` note, no notes when covered) plus one CLI test.
+- **I4:**
+  - `src/skills/mod.rs`: `stressor_walk_guides_isolated_staged_personas`, `purpose_walk_guides_isolated_personas_that_confirm_or_invert`, `skill_versions_bumped_for_persona_instantiation` (7 and 6).
+  - CLI: two `i4_…` tests.
+  - I moved the stressor-walk 6 and purpose-walk 5 entries out of `skill_versions_bumped_for_pairings`, so it stays green.
+- **Completions:** `migrate_completions_cover_provenance_subcommand` in `tests/completions_coverage.rs`.
+
+**Stubs, all marked `// rg-red stub`**
+- `src/storage/provenance.rs` (new): `Provenance`, `CSV_NAME`, `HEADER`, and `load`, `write_all`, `ensure_file`, `upsert`, which bail. The file has a module-level `#![allow(dead_code)]`, as do the other new stubs.
+- `src/skills/personas.rs`:
+  - `Persona` gains `model`, `vendor_family`, `standing` and `context` (all `Option&lt;String&gt;`) and derives `Default`, `PartialEq` and `Debug`.
+  - `PersonaPatch` is new, and `update` now takes `(dir, name, PersonaPatch)`.
+  - `parse_persona` returns `None` for the new fields, and `create` and `update` neither write nor validate them.
+- `src/cli.rs`:
+  - The new flags `--persona`, `--proposed-by` and `--approved-by` on `add stressor` and `add purpose` are accepted and ignored.
+  - The new flags `--model`, `--vendor-family`, `--standing` and `--context` on `add persona` and `update persona` are plumbed through.
+  - `update provenance` is a subcommand that bails.
+  - `migrate` gains an optional `MigrateOp::Provenance { history_scanned }` subcommand that calls a bailing `storage::migrate_provenance`.
+- `src/storage/integrity/migration.rs`: `provenance_guidance()` returns an empty string. `migrate_provenance(dir, force)` bails.
+- `src/verify.rs`: `vendor_monoculture_warning(&amp;[Persona])` returns `None`.
+- Existing tests were adjusted only for the new signatures: the `AddTarget::Stressor` literals in `src/storage/mod.rs` and the `UpdateTarget::Persona` destructure in `src/cli.rs`.
+
+**Ambiguities I resolved**
+- **Migrate shape:** `migrate provenance` is a clap subcommand under `migrate`. Tests call `residual migrate --force provenance [--history-scanned]`. `--force` is needed because the tests hand-edit managed files, which counts as drift.
+- **R6 guidance:** the tests require the text to contain `entire`, `residual update provenance`, `agent` and `--history-scanned`.
+- **R6 persona order:** the backfilled persona list is compared sorted, so order is unspecified.
+- **R6 core function:** it always does the work. The `--history-scanned` gate belongs in `storage::migrate_provenance`.
+- **Hand-written fixtures:** the `r6_…` and `r4_…` fixtures write files directly so they do not depend on R2.
+- **Wiring tests I added beyond the contract:** `init`, `managed_rel_paths` and `migrate_residual_dir` registration of `provenance.csv`, and fish completions for `migrate provenance` and `--history-scanned`.
+- **Skill-data tests:**
+  - A force with no provenance row, or an absent `provenance.csv`, counts as unrecorded.
+  - Both stressors and purposes count.
+  - Singular wording ("1 force has") is not tested.
+  - The persona-instantiation section with zero personas is not tested.
+  - Note lines are the non-table lines inside the section, so table rows containing `devil's-advocate` do not confuse the checks.
+- **I4 wording:** I took the stage names from your contract: `skepticisms`, `attractor review`, `full force review`, `deliberately disconnected`, `negative attractor`, `confirmed` and `inverts`. The green-phase SKILL.md edits must contain these. Purpose-walk is also required to contain `isolated subagent`, `devil's-advocate` and the three provenance flags.
+- **Co-author line:** I used `Co-Authored-By: Claude Sonnet 5.5 &lt;noreply@anthropic.com&gt;` from my attribution instructions, not the Opus 5.5 line in your commit text, because I am Sonnet 5.5. Amend the commit if you want the Opus line.
+- **`list personas` today:** it prints names only and never read `stressor_ids`, so the R4 tests fail because there is no `forces:` segment.</result>
+<usage><subagent_tokens>149394</subagent_tokens><tool_uses>43</tool_uses><duration_ms>451363</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>brl27rur1</task-id>
+<tool-use-id>REDACTED</tool-use-id>
+<output-file>/tmp/claude-1000/-home-v0id-Documents-repos-residual-cli/1545ee19-0907-479f-95e9-7190f213be46/tasks/brl27rur1.output</output-file>
+<status>completed</status>
+<summary>Background command "Keepalive tick" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>abc62d8dcc28544e3</task-id>
+<tool-use-id>REDACTED</tool-use-id>
+<output-file>/tmp/claude-1000/-home-v0id-Documents-repos-residual-cli/1545ee19-0907-479f-95e9-7190f213be46/tasks/abc62d8dcc28544e3.output</output-file>
+<status>completed</status>
+<summary>Agent "Green: persona-records" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>R1–R8 are implemented and the completions test passes, committed as **d54b2c0**. Pre-commit (`residual verify all`) passed with no hook failures. Clippy `--deny warnings` and `cargo fmt --check` are clean, and all pre-existing tests pass. I built and tested with the 8cdd6bb toolchain.
+
+**Still red (all I1–I4):**
+- **Unit tests (14):**
+  - `skills::context::tests::`: `instantiation_has_no_notes_when_covered`, `instantiation_notes_ask_for_devils_advocate_when_none_has_the_standing`, `instantiation_notes_ask_for_isolated_subagents_when_context_inline_or_unset`, `stressor_walk_lists_persona_instantiation_table_with_dashes_for_unset`.
+  - `skills::personas::tests::`: `create_rejects_invalid_context_without_writing`, `instantiation_fields_round_trip_through_create_and_load`, `unset_instantiation_fields_stay_none`, `update_changes_only_given_instantiation_fields`, `update_rejects_invalid_context_without_changing_file`.
+  - `skills::tests::`: `purpose_walk_guides_isolated_personas_that_confirm_or_invert`, `skill_versions_bumped_for_persona_instantiation`, `stressor_walk_guides_isolated_staged_personas`.
+  - `verify::tests::`: `vendor_monoculture_warns_when_two_personas_share_one_family`, `vendor_monoculture_is_silent_for_mixed_or_sparse_families`.
+- **`tests/persona_records.rs` (9):** `i1_add_persona_stores_instantiation_fields`, `i1_add_persona_rejects_invalid_context_with_no_write`, `i1_update_persona_changes_only_given_instantiation_fields`, `i1_update_persona_rejects_invalid_context_with_no_write`, `i2_verify_all_warns_on_single_vendor_family_but_still_succeeds`, `i2_verify_all_does_not_warn_with_fewer_than_two_families_set`, `i3_stressor_walk_data_lists_instantiation_table_and_notes`, `i4_skill_show_stressor_walk_prescribes_isolated_staged_personas`, `i4_skill_show_purpose_walk_prescribes_isolated_personas`.
+
+No R test needed I-work, and I changed no tests.
+
+**Public API added:**
+- **`src/storage/provenance.rs`:** the red stubs are now real (`load`, `write_all`, `ensure_file`, `upsert`) and the module-level `allow(dead_code)` is gone. I added `remove(residual_dir: &amp;Path, force_id: &amp;str) -&gt; Result&lt;()&gt;`.
+- **`src/skills/personas.rs` (re-exported by `storage::personas`):** `strip_legacy_stressor_ids(residual_dir: &amp;Path) -&gt; Result&lt;usize&gt;` removes the `stressor_ids` key and its items by text edit, so other front-matter fields survive. `create` no longer writes `stressor_ids`; parsing still reads it.
+- **`src/storage/integrity/migration.rs`:** `provenance_guidance() -&gt; String`, and `migrate_provenance(residual_dir: &amp;Path, force: bool) -&gt; Result&lt;ProvenanceMigration { rows_added }&gt;`. `migrate_residual_dir` also calls `provenance::ensure_file`.
+- **`src/storage/mod.rs`:** `migrate_provenance(cfg: &amp;Config, force: bool, history_scanned: bool) -&gt; Result&lt;()&gt;`. Private helpers are `resolve_force_ref` (accepts an S-nn/P-nn id or a shortname), `unique_existing_personas`, and `record_new_force_provenance`.
+- **`src/verify.rs`:** `check_links` now reports `source: "provenance"` violations for a row naming a missing force or persona.
+- **`src/skills/context.rs`:** `forces_without_proposer` and `provenance_section`, which feed `## Provenance` for stressor-walk and purpose-walk.
+
+**CLI shape:**
+- `add stressor|purpose [--persona N]… [--proposed-by X] [--approved-by Y]`
+- `update provenance --force &lt;id|shortname&gt; [--proposed-by] [--approved-by] [--persona N]…`
+- `migrate [--force] provenance [--history-scanned]`
+- `list personas` prints `&lt;name&gt;  forces: S-01, S-03`, or `forces: none`, sorted by name, from provenance.csv.
+- Completions: `migrate` lists `provenance` and `--history-scanned`, and `add` offers `--persona`, `--proposed-by` and `--approved-by`.
+- The man page has a `migrate provenance` entry.
+
+**Decisions the next phase needs:**
+- **`PersonaPatch`:** it still carries `#[allow(dead_code)]` and `create` still writes only role, concerns and desires. Adding the model, vendor_family, standing and context fields to `create` and `parse_persona` is I1 work.
+- **`migrate provenance` and persona files:** it strips `stressor_ids` by text edit rather than parse-and-recreate, so I1's new front-matter fields won't be dropped by migration.
+- **Migrate guidance:** `migrate provenance` without `--history-scanned` prints the guidance to stdout, then exits non-zero with an error message. `write_authorization` and the session only apply when the flag is given.
+- **`## Provenance` placement:** it goes after `## Personas` (before NKP) and appears for stressor-walk and purpose-walk only. I3's `## Persona instantiation` can go next to `## Personas`. The wording is "1 force has no recorded proposer" for one force and "N forces have no recorded proposer" otherwise.
+- **Beyond the contract:** `remove stressor|purpose` now deletes that force's provenance row, so `verify` doesn't fail afterwards. `add` dedupes repeated `--persona` values, and a missing `--proposed-by` prints a stderr note naming the flag.
+- **Not touched:** `src/skills/shared/ledger.md` still lists the ledger files without `provenance.csv`, and the SKILL.md files still lack the `--persona`, `--proposed-by` and `--approved-by` guidance. Both fall under I4 and the version bumps, since changing skill text needs the bumps the red tests expect.</result>
+<usage><subagent_tokens>112682</subagent_tokens><tool_uses>33</tool_uses><duration_ms>240190</duration_ms></usage>
+</task-notification>
