@@ -79,7 +79,7 @@ impl Default for SidecarConfig {
             config_host: ConfigHost::Repo,
             branch_mode: false,
             branch_pattern: "residual/branch-{prefix}{suffix}".to_string(),
-            worktree_branch: false, // rg-red stub: contract default is true
+            worktree_branch: true,
         }
     }
 }
@@ -227,13 +227,12 @@ fn rev_parse(repo_root: &Path, rev: &str) -> Result<String> {
 
 static SCRATCH_COUNTER: AtomicU64 = AtomicU64::new(0);
 
-/// A path under `.git/` guaranteed unique within this process, for scratch plumbing
-/// state (index files, transient blobs) that must never collide across concurrent calls.
-fn scratch_path(repo_root: &Path, label: &str) -> PathBuf {
+/// A path under the checkout's git dir guaranteed unique within this process, for scratch
+/// plumbing state (index files, transient blobs) that must never collide across concurrent
+/// calls. Under the per-worktree git dir, so it also works where `.git` is a file.
+fn scratch_path(repo_root: &Path, label: &str) -> Result<PathBuf> {
     let n = SCRATCH_COUNTER.fetch_add(1, Ordering::Relaxed);
-    repo_root
-        .join(".git")
-        .join(format!("residual-{label}-{}-{n}", std::process::id()))
+    Ok(git_dir(repo_root)?.join(format!("residual-{label}-{}-{n}", std::process::id())))
 }
 
 fn hash_object(repo_root: &Path, path: &Path) -> Result<String> {
@@ -319,7 +318,7 @@ fn stage_dir(
 /// Create the sidecar branch's first commit purely via plumbing — no checkout, no
 /// working-tree interaction, so a failure here can never leave the repo mid-switch.
 fn bootstrap_sidecar_branch(repo_root: &Path, branch: &str) -> Result<()> {
-    let header_path = scratch_path(repo_root, "bootstrap-csv");
+    let header_path = scratch_path(repo_root, "bootstrap-csv")?;
     std::fs::write(
         &header_path,
         "id,shortname,description,naive_change,outcomes,attractor_id\n",
@@ -328,7 +327,7 @@ fn bootstrap_sidecar_branch(repo_root: &Path, branch: &str) -> Result<()> {
     let _ = std::fs::remove_file(&header_path);
     let sha = sha?;
 
-    let index_file = scratch_path(repo_root, "bootstrap-index");
+    let index_file = scratch_path(repo_root, "bootstrap-index")?;
     let tree = update_index_add(repo_root, &index_file, &sha, "residual/stressors.csv")
         .and_then(|()| write_tree(repo_root, &index_file));
     let _ = std::fs::remove_file(&index_file);
@@ -339,14 +338,14 @@ fn bootstrap_sidecar_branch(repo_root: &Path, branch: &str) -> Result<()> {
 }
 
 /// Materialize a read-only snapshot of `branch`'s `residual/` tree into a scratch
-/// directory under `.git/`. Read-only from git's perspective (`ls-tree`/`show`) — never
+/// directory under the git dir. Read-only from git's perspective (`ls-tree`/`show`) — never
 /// touches the working tree or index.
 fn materialize_branch_tree(repo_root: &Path, branch: &str) -> Result<PathBuf> {
     if !branch_exists(repo_root, branch)? {
         bootstrap_sidecar_branch(repo_root, branch)?;
     }
 
-    let checkout = repo_root.join(".git").join("residual-sidecar-checkout");
+    let checkout = git_dir(repo_root)?.join("residual-sidecar-checkout");
     if checkout.exists() {
         std::fs::remove_dir_all(&checkout)
             .with_context(|| format!("clear {}", checkout.display()))?;
@@ -510,7 +509,7 @@ fn commit_snapshot_to_branch(
     let parent = rev_parse(repo_root, &format!("refs/heads/{branch}"))?;
     let parent_tree = rev_parse(repo_root, &format!("{parent}^{{tree}}"))?;
 
-    let index_file = scratch_path(repo_root, "snapshot-index");
+    let index_file = scratch_path(repo_root, "snapshot-index")?;
     let new_tree = stage_dir(repo_root, &index_file, source_dir, "residual", exclude)
         .and_then(|()| write_tree(repo_root, &index_file));
     let _ = std::fs::remove_file(&index_file);
@@ -640,20 +639,51 @@ fn resolve_named_for_write(
     }
 }
 
-/// Read resolution: current branch's metadata branch if it exists, else the trunk
-/// (`git_sidecar_branch`). Never fails, never creates a branch. Always the trunk when
+/// The linked worktree's name when per-worktree metadata branches apply here: `worktree_branch`
+/// is on and this checkout is a linked worktree. `None` in the main checkout or when off.
+fn active_worktree(repo_root: &Path, sidecar: &SidecarConfig) -> Result<Option<String>> {
+    if !sidecar.worktree_branch {
+        return Ok(None);
+    }
+    worktree_name(repo_root)
+}
+
+/// Read resolution: in a linked worktree (with `worktree_branch` on), its metadata branch if it
+/// exists, else the base below. Otherwise the current branch's metadata branch if it exists, else
+/// the trunk (`git_sidecar_branch`). Never fails, never creates a branch. Always the trunk when
 /// `branch_mode` is off.
 pub fn resolve_for_read(repo_root: &Path, sidecar: &SidecarConfig) -> Result<String> {
     let working = current_branch(repo_root)?;
-    resolve_named_for_read(repo_root, sidecar, &working)
+    let base = resolve_named_for_read(repo_root, sidecar, &working)?;
+    if let Some(wt) = active_worktree(repo_root, sidecar)? {
+        let wt_branch = worktree_branch_name(&base, &wt);
+        if branch_exists(repo_root, &wt_branch)? {
+            return Ok(wt_branch);
+        }
+    }
+    Ok(base)
 }
 
-/// Write resolution: current branch's metadata branch, or an error pointing at
-/// `residual branch init`. Never creates a branch. Always the trunk (any code branch
-/// allowed) when `branch_mode` is off.
+/// Write resolution: in a linked worktree (with `worktree_branch` on), its own metadata branch,
+/// forked from the base tip on first use (bootstrapping the base if missing); the base is the
+/// current code branch's metadata branch, or the trunk when that has none. Otherwise the current
+/// branch's metadata branch, or an error pointing at `residual branch init`. Always the trunk
+/// (any code branch allowed) when `branch_mode` is off.
 pub fn resolve_for_write(repo_root: &Path, sidecar: &SidecarConfig) -> Result<String> {
     let working = current_branch(repo_root)?;
-    resolve_named_for_write(repo_root, sidecar, &working)
+    let Some(wt) = active_worktree(repo_root, sidecar)? else {
+        return resolve_named_for_write(repo_root, sidecar, &working);
+    };
+    let base = resolve_named_for_read(repo_root, sidecar, &working)?;
+    let wt_branch = worktree_branch_name(&base, &wt);
+    if !branch_exists(repo_root, &wt_branch)? {
+        if !branch_exists(repo_root, &base)? {
+            bootstrap_sidecar_branch(repo_root, &base)?;
+        }
+        let base_sha = rev_parse(repo_root, &format!("refs/heads/{base}"))?;
+        update_ref(repo_root, &wt_branch, &base_sha, "")?;
+    }
+    Ok(wt_branch)
 }
 
 /// Fork a metadata branch for `target_branch` (default: current branch) from the trunk's
@@ -739,7 +769,28 @@ pub fn branch_merge(
 ) -> Result<(String, String)> {
     let from_branch = resolve_named_for_write(repo_root, sidecar, from_working_branch)?;
     let to_branch = resolve_named_for_read(repo_root, sidecar, to_working_branch)?;
+    merge_metadata_branches(
+        repo_root,
+        sidecar,
+        &from_branch,
+        &to_branch,
+        commit_msg,
+        push,
+    )?;
+    Ok((from_branch, to_branch))
+}
 
+/// Merge metadata branch `from_branch` into `to_branch` via `git merge-tree --write-tree`
+/// and a two-parent commit; shared by `branch_merge` and `branch_merge_worktree`. On
+/// conflict nothing is touched.
+fn merge_metadata_branches(
+    repo_root: &Path,
+    sidecar: &SidecarConfig,
+    from_branch: &str,
+    to_branch: &str,
+    commit_msg: Option<&str>,
+    push: bool,
+) -> Result<()> {
     let from_sha = rev_parse(repo_root, &format!("refs/heads/{from_branch}"))?;
     let to_sha = rev_parse(repo_root, &format!("refs/heads/{to_branch}"))?;
 
@@ -764,40 +815,51 @@ pub fn branch_merge(
         .map(|m| m.to_string())
         .unwrap_or_else(|| format!("general - sidecar: merge {from_branch} into {to_branch}"));
     let new_commit = commit_tree(repo_root, &merged_tree, &[&to_sha, &from_sha], &message)?;
-    update_ref(repo_root, &to_branch, &new_commit, &to_sha)?;
+    update_ref(repo_root, to_branch, &new_commit, &to_sha)?;
 
     if push {
-        push_branch(repo_root, &sidecar.remote, &to_branch)?;
+        push_branch(repo_root, &sidecar.remote, to_branch)?;
     }
-    Ok((from_branch, to_branch))
+    Ok(())
 }
 
 /// Absolute per-worktree git dir (`git rev-parse --absolute-git-dir`): `<repo>/.git` in the
 /// main checkout, `<main>/.git/worktrees/<name>` in a linked worktree.
-#[allow(dead_code)] // rg-red stub: wired in green
-pub fn git_dir(_repo_root: &Path) -> Result<PathBuf> {
-    // rg-red stub
-    bail!("unimplemented: git_dir")
+pub fn git_dir(repo_root: &Path) -> Result<PathBuf> {
+    git_capture(repo_root, &["rev-parse", "--absolute-git-dir"], None).map(PathBuf::from)
 }
 
 /// Name of the linked worktree (basename of its gitdir under `worktrees/`), or `None` in
 /// the main checkout.
-#[allow(dead_code)] // rg-red stub: wired in green
-pub fn worktree_name(_repo_root: &Path) -> Result<Option<String>> {
-    // rg-red stub
-    bail!("unimplemented: worktree_name")
+pub fn worktree_name(repo_root: &Path) -> Result<Option<String>> {
+    let dir = git_dir(repo_root)?;
+    let common = git_capture(
+        repo_root,
+        &["rev-parse", "--path-format=absolute", "--git-common-dir"],
+        None,
+    )?;
+    let same = match (dir.canonicalize(), Path::new(&common).canonicalize()) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => dir == Path::new(&common),
+    };
+    if same {
+        return Ok(None);
+    }
+    Ok(dir
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned()))
 }
 
 /// `<base>--wt-<worktree>`: the per-worktree metadata branch forked from `base`.
-#[allow(dead_code)] // rg-red stub: wired in green
-pub fn worktree_branch_name(base: &str, _worktree: &str) -> String {
-    // rg-red stub: deliberately wrong
-    base.to_string()
+pub fn worktree_branch_name(base: &str, worktree: &str) -> String {
+    format!("{base}{WORKTREE_BRANCH_INFIX}{worktree}")
 }
+
+/// Separator between a base metadata branch and the worktree name.
+const WORKTREE_BRANCH_INFIX: &str = "--wt-";
 
 /// One per-worktree metadata branch (`<base>--wt-<worktree>`).
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[allow(dead_code)] // rg-red stub: wired in green
 pub struct WorktreeBranch {
     pub branch: String,
     pub base: String,
@@ -807,27 +869,93 @@ pub struct WorktreeBranch {
 }
 
 /// All local `*--wt-*` metadata branches, sorted by branch name.
-#[allow(dead_code)] // rg-red stub: wired in green
 pub fn worktree_branches(
-    _repo_root: &Path,
+    repo_root: &Path,
     _sidecar: &SidecarConfig,
 ) -> Result<Vec<WorktreeBranch>> {
-    // rg-red stub
-    bail!("unimplemented: worktree_branches")
+    let listing = git_capture(
+        repo_root,
+        &["for-each-ref", "--format=%(refname)", "refs/heads/"],
+        None,
+    )?;
+    let mut found = Vec::new();
+    for refname in listing.lines() {
+        let Some(branch) = refname.strip_prefix("refs/heads/") else {
+            continue;
+        };
+        let Some((base, worktree)) = branch.rsplit_once(WORKTREE_BRANCH_INFIX) else {
+            continue;
+        };
+        if base.is_empty() || worktree.is_empty() {
+            continue;
+        }
+        let merged = branch_exists(repo_root, base)? && is_ancestor(repo_root, branch, base)?;
+        found.push(WorktreeBranch {
+            branch: branch.to_string(),
+            base: base.to_string(),
+            worktree: worktree.to_string(),
+            merged,
+        });
+    }
+    found.sort_by(|a, b| a.branch.cmp(&b.branch));
+    Ok(found)
+}
+
+/// Whether the tip of `branch` is an ancestor of (or equal to) the tip of `of`.
+fn is_ancestor(repo_root: &Path, branch: &str, of: &str) -> Result<bool> {
+    let out = git(repo_root)
+        .args([
+            "merge-base",
+            "--is-ancestor",
+            &format!("refs/heads/{branch}"),
+            &format!("refs/heads/{of}"),
+        ])
+        .output()
+        .context("git merge-base --is-ancestor")?;
+    Ok(out.status.success())
 }
 
 /// Merge `<base>--wt-<worktree>` into its base via `merge-tree` plumbing. Returns
-/// `(from_branch, to_branch)`.
-#[allow(dead_code)] // rg-red stub: wired in green
+/// `(from_branch, to_branch)`. Errors when no such worktree branch exists, or when several
+/// bases carry one for the same worktree name.
 pub fn branch_merge_worktree(
-    _repo_root: &Path,
-    _sidecar: &SidecarConfig,
-    _worktree: &str,
-    _commit_msg: Option<&str>,
-    _push: bool,
+    repo_root: &Path,
+    sidecar: &SidecarConfig,
+    worktree: &str,
+    commit_msg: Option<&str>,
+    push: bool,
 ) -> Result<(String, String)> {
-    // rg-red stub
-    bail!("unimplemented: branch_merge_worktree")
+    let mut matches: Vec<WorktreeBranch> = worktree_branches(repo_root, sidecar)?
+        .into_iter()
+        .filter(|b| b.worktree == worktree)
+        .collect();
+    let found = match matches.len() {
+        0 => bail!("no worktree metadata branch for worktree '{worktree}' (expected `<base>--wt-{worktree}`)"),
+        1 => matches.remove(0),
+        _ => bail!(
+            "worktree '{worktree}' has several metadata branches ({}); merge manually",
+            matches
+                .iter()
+                .map(|b| b.branch.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+    };
+    if !branch_exists(repo_root, &found.base)? {
+        bail!(
+            "base metadata branch '{}' for worktree '{worktree}' does not exist",
+            found.base
+        );
+    }
+    merge_metadata_branches(
+        repo_root,
+        sidecar,
+        &found.branch,
+        &found.base,
+        commit_msg,
+        push,
+    )?;
+    Ok((found.branch, found.base))
 }
 
 /// Mirror the latest commit into the current branch's resolved metadata branch, used by
@@ -1480,7 +1608,7 @@ S-99,working-tree-only,stale,none,,A-01\n",
         assert_eq!(current_branch(&repo).unwrap(), "feature/x");
     }
 
-    // ---- S-76 worktree-metadata-split (rg-red) ----
+    // ---- S-76 worktree-metadata-split ----
 
     use super::testutil::{
         add_worktree, git_ok, init_repo_with_commit, raw_git_dir, raw_worktree_name,

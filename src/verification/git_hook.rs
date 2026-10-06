@@ -74,18 +74,19 @@ fn find_git_hooks_dir() -> Result<std::path::PathBuf> {
 
 /// Hooks directory for the repository containing `start` (shared hooks dir in a linked worktree).
 fn hooks_dir_for(start: &std::path::Path) -> Result<std::path::PathBuf> {
-    // rg-red stub: still walks up looking for a `.git/hooks` directory
-    let mut dir = start;
-    loop {
-        let candidate = dir.join(".git/hooks");
-        if candidate.is_dir() {
-            return Ok(candidate);
-        }
-        match dir.parent() {
-            Some(parent) => dir = parent,
-            None => anyhow::bail!("could not find .git/hooks directory (not a git repository?)"),
-        }
+    let out = std::process::Command::new("git")
+        .args(["rev-parse", "--git-path", "hooks"])
+        .current_dir(start)
+        .output()
+        .context("failed to run git rev-parse --git-path hooks")?;
+    if !out.status.success() {
+        anyhow::bail!(
+            "could not find git hooks directory (not a git repository?): {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        );
     }
+    // Relative output is relative to the directory git ran in.
+    Ok(start.join(String::from_utf8_lossy(&out.stdout).trim()))
 }
 
 fn marker_begin(name: &str) -> String {
@@ -366,7 +367,7 @@ mod tests {
         );
     }
 
-    // S-76 worktree-metadata-split (rg-red)
+    // S-76 worktree-metadata-split
     fn repo_with_linked_worktree() -> (tempfile::TempDir, std::path::PathBuf, std::path::PathBuf) {
         use crate::storage::git_sidecar::testutil::{add_worktree, init_repo_with_commit};
         let dir = tempdir().unwrap();

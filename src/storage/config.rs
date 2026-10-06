@@ -86,8 +86,11 @@ fn default_working_tree_policy() -> String {
 fn default_branch_pattern() -> String {
     "residual/branch-{prefix}{suffix}".to_string()
 }
+fn default_worktree_branch() -> bool {
+    true
+}
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 struct StorageSection {
     #[serde(default = "default_change_detection")]
     change_detection: bool,
@@ -106,6 +109,25 @@ struct StorageSection {
     branch_mode: bool,
     #[serde(default = "default_branch_pattern")]
     branch_pattern: String,
+    /// In a linked git worktree, route reads/writes through a per-worktree metadata branch.
+    #[serde(default = "default_worktree_branch")]
+    worktree_branch: bool,
+}
+
+impl Default for StorageSection {
+    fn default() -> Self {
+        Self {
+            change_detection: default_change_detection(),
+            git_sidecar_enabled: false,
+            git_sidecar_branch: default_git_sidecar_branch(),
+            git_sidecar_remote: default_git_sidecar_remote(),
+            config_host: default_config_host(),
+            git_sidecar: GitSidecarNested::default(),
+            branch_mode: false,
+            branch_pattern: default_branch_pattern(),
+            worktree_branch: default_worktree_branch(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -191,7 +213,7 @@ pub fn parse_sidecar_section(toml_str: &str) -> Result<SidecarStorageConfig> {
         working_tree_policy: doc.storage.git_sidecar.working_tree_policy,
         branch_mode: doc.storage.branch_mode,
         branch_pattern: doc.storage.branch_pattern,
-        worktree_branch: false, // rg-red stub: contract is `[storage] worktree_branch`, default true
+        worktree_branch: doc.storage.worktree_branch,
     })
 }
 
@@ -329,7 +351,7 @@ walk_reminder_interval_days = 14
         assert!(rendered.contains("walk_reminder_interval_days = 14"));
     }
 
-    // S-76 worktree-metadata-split (rg-red)
+    // S-76 worktree-metadata-split
     #[test]
     fn parse_sidecar_section_worktree_branch_defaults_to_true() {
         let with_storage = "format_version = \"v4\"\n[storage]\ngit_sidecar_enabled = true\n";
