@@ -299,6 +299,16 @@ mod tests {
     }
 
     #[test]
+    fn managed_rel_paths_includes_provenance_csv() {
+        let dir = tempdir().unwrap();
+        let paths = managed_rel_paths(dir.path()).unwrap();
+        assert!(
+            paths.contains(&"provenance.csv".to_string()),
+            "got {paths:?}"
+        );
+    }
+
+    #[test]
     fn managed_rel_paths_includes_pairings_csv() {
         let dir = tempdir().unwrap();
         let paths = managed_rel_paths(dir.path()).unwrap();

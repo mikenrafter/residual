@@ -18,6 +18,7 @@ pub mod iterations;
 pub mod pairing_dismissals;
 pub mod pairings;
 pub mod personas;
+pub mod provenance;
 pub mod purposes;
 // Modeled component (actual in the ledger) not yet wired into the CLI.
 #[allow(dead_code)]
@@ -353,9 +354,29 @@ fn update_entry(dir: &Path, target: UpdateTarget) -> Result<()> {
             role,
             concerns,
             desires,
+            model,
+            vendor_family,
+            standing,
+            context,
         } => {
-            personas::update(dir, &name, role, concerns, desires)?;
+            personas::update(
+                dir,
+                &name,
+                personas::PersonaPatch {
+                    role,
+                    concerns,
+                    desires,
+                    model,
+                    vendor_family,
+                    standing,
+                    context,
+                },
+            )?;
             println!("Updated persona '{}'", name);
+        }
+        UpdateTarget::Provenance { .. } => {
+            // rg-red stub
+            anyhow::bail!("unimplemented: update provenance")
         }
     }
     Ok(())
@@ -417,6 +438,10 @@ fn add_entry(dir: &Path, target: AddTarget) -> Result<()> {
             outcomes,
             whole_system,
             notes,
+            // rg-red stub: provenance flags are accepted and ignored.
+            persona: _,
+            proposed_by: _,
+            approved_by: _,
         } => {
             ensure_new_shortname_available(dir, &shortname)?;
             let attractor_id = resolve_attractor_shortname(dir, &attractor_shortname)?;
@@ -511,6 +536,10 @@ fn add_entry(dir: &Path, target: AddTarget) -> Result<()> {
             naive_change,
             shortname,
             outcomes,
+            // rg-red stub: provenance flags are accepted and ignored.
+            persona: _,
+            proposed_by: _,
+            approved_by: _,
         } => {
             ensure_new_shortname_available(dir, &shortname)?;
             let attractor_id = resolve_attractor_shortname(dir, &attractor_shortname)?;
@@ -587,6 +616,10 @@ fn add_entry(dir: &Path, target: AddTarget) -> Result<()> {
             role,
             concerns,
             desires,
+            model,
+            vendor_family,
+            standing,
+            context,
         } => {
             personas::create(
                 dir,
@@ -596,6 +629,10 @@ fn add_entry(dir: &Path, target: AddTarget) -> Result<()> {
                     concerns,
                     desires,
                     stressor_ids: vec![],
+                    model,
+                    vendor_family,
+                    standing,
+                    context,
                 },
             )?;
             println!("Added persona '{}'", name);
@@ -949,6 +986,13 @@ fn truncate_state(s: &str) -> String {
 }
 
 /// Run naive → v3 migration for the project's residual/ directory.
+/// `residual migrate provenance`: without `--history-scanned`, print the scan
+/// guidance and fail without writing; with it, backfill provenance.csv.
+pub fn migrate_provenance(_cfg: &Config, _force: bool, _history_scanned: bool) -> Result<()> {
+    // rg-red stub
+    anyhow::bail!("unimplemented: migrate provenance")
+}
+
 pub fn migrate(cfg: &Config, force: bool) -> Result<()> {
     write_authorization::require(cfg)?;
     let dir = metadata_dir_for_mutation(cfg)?;
@@ -981,6 +1025,14 @@ mod tests {
         init_dirs_and_files(dir.path()).unwrap();
         let text = std::fs::read_to_string(dir.path().join("pairing-dismissals.csv")).unwrap();
         assert_eq!(text, "north_attractor_id,south_attractor_id,reason\n");
+    }
+
+    #[test]
+    fn init_creates_provenance_csv_with_header() {
+        let dir = tempdir().unwrap();
+        init_dirs_and_files(dir.path()).unwrap();
+        let text = std::fs::read_to_string(dir.path().join("provenance.csv")).unwrap();
+        assert_eq!(text, "force_id,proposed_by,approved_by,personas\n");
     }
 
     #[test]
@@ -1018,6 +1070,9 @@ mod tests {
                 outcomes: "".into(),
                 whole_system: true,
                 notes: "policy zig: cap tickets".into(),
+                persona: vec![],
+                proposed_by: None,
+                approved_by: None,
             },
         )
         .unwrap();
@@ -1069,6 +1124,9 @@ mod tests {
                 outcomes: "".into(),
                 whole_system: false,
                 notes: "".into(),
+                persona: vec![],
+                proposed_by: None,
+                approved_by: None,
             },
         );
         assert!(result.is_ok());

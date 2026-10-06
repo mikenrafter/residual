@@ -135,6 +135,8 @@ pub enum Command {
         /// Lift inline residual/ to git sidecar branch.
         #[arg(long)]
         sidecar: bool,
+        #[command(subcommand)]
+        op: Option<MigrateOp>,
     },
     /// Record or inspect architecture walk cadence (.walk-review.toml on sidecar).
     Walk {
@@ -341,6 +343,16 @@ pub enum AddTarget {
         whole_system: bool,
         #[arg(long, default_value = "")]
         notes: String,
+        /// Persona whose perspective produced this force (repeatable); must
+        /// already exist. Recorded in provenance.csv.
+        #[arg(long = "persona")]
+        persona: Vec<String>,
+        /// Mind that proposed this force (e.g. `claude`, `operator`).
+        #[arg(long)]
+        proposed_by: Option<String>,
+        /// Mind that approved this force (e.g. `operator`).
+        #[arg(long)]
+        approved_by: Option<String>,
     },
     /// Add force×component coupling to residues.csv (the NKP matrix).
     Residue {
@@ -385,6 +397,16 @@ pub enum AddTarget {
         shortname: String,
         #[arg(long, default_value = "", visible_alias = "traits")]
         outcomes: String,
+        /// Persona whose perspective produced this force (repeatable); must
+        /// already exist. Recorded in provenance.csv.
+        #[arg(long = "persona")]
+        persona: Vec<String>,
+        /// Mind that proposed this force (e.g. `claude`, `operator`).
+        #[arg(long)]
+        proposed_by: Option<String>,
+        /// Mind that approved this force (e.g. `operator`).
+        #[arg(long)]
+        approved_by: Option<String>,
     },
     Attractor {
         #[arg(long)]
@@ -428,6 +450,18 @@ pub enum AddTarget {
         concerns: String,
         #[arg(long, default_value = "")]
         desires: String,
+        /// Model that voices this persona.
+        #[arg(long)]
+        model: Option<String>,
+        /// Vendor family of the model (e.g. anthropic, openai).
+        #[arg(long)]
+        vendor_family: Option<String>,
+        /// Standing in the walk, e.g. devil's-advocate.
+        #[arg(long)]
+        standing: Option<String>,
+        /// How the persona runs: `isolated` (own subagent) or `inline`.
+        #[arg(long)]
+        context: Option<String>,
     },
     Iteration {
         #[arg(long, default_value = "")]
@@ -644,6 +678,48 @@ pub enum UpdateTarget {
         concerns: Option<String>,
         #[arg(long)]
         desires: Option<String>,
+        /// Model that voices this persona.
+        #[arg(long)]
+        model: Option<String>,
+        /// Vendor family of the model (e.g. anthropic, openai).
+        #[arg(long)]
+        vendor_family: Option<String>,
+        /// Standing in the walk, e.g. devil's-advocate.
+        #[arg(long)]
+        standing: Option<String>,
+        /// How the persona runs: `isolated` (own subagent) or `inline`.
+        #[arg(long)]
+        context: Option<String>,
+    },
+    /// Update who proposed/approved a force and which personas spoke for it
+    /// (provenance.csv). Only the given fields change; `--persona` replaces
+    /// the persona list.
+    Provenance {
+        /// Force to update: shortname or internal S-nn/P-nn id.
+        #[arg(long)]
+        force: String,
+        #[arg(long)]
+        proposed_by: Option<String>,
+        #[arg(long)]
+        approved_by: Option<String>,
+        /// Persona names that spoke for the force (repeatable; replaces the list).
+        #[arg(long = "persona")]
+        persona: Vec<String>,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum MigrateOp {
+    /// Backfill provenance.csv for forces that predate it, moving persona
+    /// links out of persona front matter.
+    ///
+    /// Refuses to run until `--history-scanned` confirms the Entire
+    /// checkpoint history was scanned for forces an agent proposed.
+    Provenance {
+        /// Confirm the Entire history scan is done; unlisted forces are
+        /// recorded as approved by the operator.
+        #[arg(long)]
+        history_scanned: bool,
     },
 }
 
@@ -894,8 +970,10 @@ pub fn run() -> Result<()> {
             GenerateArtifact::Man => crate::cli::help::generate_man(),
             GenerateArtifact::Hook => crate::verification::git_hook::install(),
         },
-        Command::Migrate { force, sidecar } => {
-            if sidecar {
+        Command::Migrate { force, sidecar, op } => {
+            if let Some(MigrateOp::Provenance { history_scanned }) = op {
+                crate::storage::migrate_provenance(&cfg, force, history_scanned)
+            } else if sidecar {
                 let cwd = std::env::current_dir()?;
                 let report =
                     crate::storage::integrity::migration::migrate_inline_to_sidecar(&cwd, force)?;
@@ -1620,6 +1698,7 @@ mod tests {
                         role,
                         concerns,
                         desires,
+                        ..
                     },
                 ..
             } => {

@@ -255,3 +255,20 @@ fn branch_completions_cover_merge_worktree() {
         "fish completions for `branch` must list merge-worktree, got: {tokens:?}"
     );
 }
+
+#[test]
+fn migrate_completions_cover_provenance_subcommand() {
+    let completions = completions_output();
+    let comp_map = completion_subcommands(&completions);
+    let Some(tokens) = comp_map.get("migrate") else {
+        panic!("no completions found for `migrate` parent");
+    };
+    assert!(
+        tokens.contains("provenance"),
+        "fish completions for `migrate` must list provenance, got: {tokens:?}"
+    );
+    assert!(
+        completions.contains("history-scanned"),
+        "fish completions must offer --history-scanned"
+    );
+}
