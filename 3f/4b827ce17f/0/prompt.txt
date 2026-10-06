@@ -1,0 +1,36 @@
+<task-notification>
+<task-id>a74b32b9ed86001ad</task-id>
+<tool-use-id>REDACTED</tool-use-id>
+<output-file>/tmp/claude-1000/-home-v0id-Documents-repos-residual-cli/1545ee19-0907-479f-95e9-7190f213be46/tasks/a74b32b9ed86001ad.output</output-file>
+<status>completed</status>
+<summary>Agent "Green: sidecar worktree core" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>A–G and I are green and committed as `f2eb6ac` ("storage-git-sidecar: S-76: give each worktree its own metadata branch"). The pre-commit hook passed without `--no-verify`. Clippy with `--deny warnings` is clean, `cargo fmt` is applied, and no `rg-red` marker remains outside `context.rs`.
+
+**Test status**
+- **Bin unit tests:** 407 pass, 2 fail. Both failures are J tests in `src/skills/context.rs`: `skills::context::tests::integrate_context_lists_unmerged_worktree_branches_with_a_merge_hint` and `skills::context::tests::worktree_section_is_omitted_when_sidecar_is_disabled_or_skill_is_not_integrate`.
+- **`tests/completions_coverage.rs`:** `branch_completions_cover_merge_worktree` still fails (fish completions, Phase 3).
+- **`tests/s76_worktree_metadata_split.rs`:** `worktree_writes_land_on_the_worktree_branch_and_merge_back_into_trunk` still fails. It asserts that `integrate data` lists unmerged worktree branches, which is the J section; the other 2 pass.
+- All other tests pass, including the pre-existing ones.
+
+**Public API for Phase 3** (all in `src/storage/git_sidecar.rs`)
+- `git_dir(&amp;Path) -&gt; Result&lt;PathBuf&gt;`
+- `worktree_name(&amp;Path) -&gt; Result&lt;Option&lt;String&gt;&gt;`
+- `worktree_branch_name(base, worktree) -&gt; String`
+- `struct WorktreeBranch { branch, base, worktree, merged: bool }`
+- `worktree_branches(&amp;Path, &amp;SidecarConfig) -&gt; Result&lt;Vec&lt;WorktreeBranch&gt;&gt;`, sorted by branch
+- `branch_merge_worktree(&amp;Path, &amp;SidecarConfig, worktree: &amp;str, Option&lt;&amp;str&gt;, push: bool) -&gt; Result&lt;(from, to)&gt;`
+
+The CLI wiring for `merge-worktree` does not exist yet, and nothing outside the tests calls `branch_merge_worktree`.
+
+**Design notes**
+- **Merge helper:** `branch_merge` and `branch_merge_worktree` now share a private `merge_metadata_branches` helper, so the merge-tree plumbing is not duplicated.
+- **Ambiguous worktree names:** `branch_merge_worktree` bails if the same worktree name has branches under several bases, listing them. Branch mode can produce this. This is an addition beyond the contract.
+- **Missing base:** it also bails if the base branch no longer exists.
+- **Scratch paths:** `scratch_path` now returns `Result&lt;PathBuf&gt;` because it calls `git_dir`.
+- **`StorageSection` default:** in `src/storage/config.rs` I replaced `#[derive(Default)]` on `StorageSection` with a manual `Default` that uses the `default_*` functions. This was needed so `worktree_branch` defaults to true when `[storage]` is absent. As a side effect, an absent `[storage]` now yields the real default branch, remote, config_host and branch_pattern instead of empty strings. I only checked this against the existing tests, not other behaviour.
+- **`hooks_dir_for`:** it no longer walks up looking for `.git/hooks`. It runs `git rev-parse --git-path hooks` in the start directory, so it now errors outside a git repo. No existing test broke.
+
+No phase-1 tests were changed.</result>
+<usage><subagent_tokens>70482</subagent_tokens><tool_uses>9</tool_uses><duration_ms>87699</duration_ms></usage>
+</task-notification>
