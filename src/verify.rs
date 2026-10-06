@@ -69,6 +69,7 @@ pub fn run(cfg: &Config, check: VerifyCheck) -> Result<()> {
                 println!("LINK VIOLATION [{}] {}: {}", v.source, v.id, v.message);
             }
             print_tag_warnings(cfg);
+            print_monoculture_warning(cfg);
             crate::storage::defense::verify_meta_isolation(&cfg.residual_dir)?;
             if total == 0 {
                 println!("OK: all checks passed.");
@@ -110,12 +111,39 @@ fn print_tag_warnings(cfg: &Config) {
 
 /// Warning text when two or more personas declare a vendor family and every
 /// declared family is the same (ai-model-monoculture); `None` otherwise.
-#[allow(dead_code)] // rg-red stub: called from `verify all` in the green phase
 pub fn vendor_monoculture_warning(
-    _personas: &[crate::storage::personas::Persona],
+    personas: &[crate::storage::personas::Persona],
 ) -> Option<String> {
-    // rg-red stub
-    None
+    let mut families: Vec<&str> = personas
+        .iter()
+        .filter_map(|p| p.vendor_family.as_deref())
+        .filter(|f| !f.is_empty())
+        .collect();
+    if families.len() < 2 {
+        return None;
+    }
+    families.sort_unstable();
+    families.dedup();
+    match families.as_slice() {
+        [family] => Some(format!(
+            "WARNING: ai-model-monoculture: every persona with a vendor family uses '{family}'; \
+             draw personas from different vendor families so the walk does not share one model's blind spots"
+        )),
+        _ => None,
+    }
+}
+
+/// Non-fatal: print the vendor-family monoculture warning, if any.
+fn print_monoculture_warning(cfg: &Config) {
+    let Ok(dir) = crate::storage::metadata_dir(cfg) else {
+        return;
+    };
+    let Ok(personas) = crate::storage::personas::load_all(&dir) else {
+        return;
+    };
+    if let Some(warning) = vendor_monoculture_warning(&personas) {
+        println!("{warning}");
+    }
 }
 
 pub fn check_outcomes(cfg: &Config) -> Result<Vec<OutcomeViolation>> {

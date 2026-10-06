@@ -1,6 +1,6 @@
 ---
 name: stressor-walk
-version: 6
+version: 7
 description: Socratically discovers stressors and attractors by simulating the business environment, without probabilities.
 ---
 
@@ -29,12 +29,15 @@ Check `residual skill data stressor-walk` for a **Bootstrap Required** section. 
 - A stressor does not need to be likely. It only needs a coherent narrative describing how the system moves to a different attractor.
 - Attractors are recurring states — positive (desired) or negative (survived).
 - Trace information flows, not use cases or happy paths.
-- **Persona walks in later phases or fresh depth walks: use isolated subagents.** Each persona subagent runs staged analysis without reading the main session context, preventing context pollution (groupthink from shared mental models):
-  - Stage 1: surface initial skepticisms and desires — no attractor or force context loaded yet.
-  - Stage 2: review attractors and update concerns in light of them.
-  - Stage 3: review the full force list and identify which stressors feel handled vs unhandled from that persona's perspective.
-  - Stage 4: report the handled/unhandled analysis back to the parent session.
-- **Early or quick persona voicing inline is still fine** for initial discovery when depth is not the goal. Reserve isolated subagents for later phases and any walk where fresh perspective matters — shared session context produces shallow, redundant concerns.
+- **Run each persona as an isolated subagent** (no main-session context), through staged analysis. Shared session context breeds groupthink and shallow, redundant concerns; a fresh subagent has only its own perspective. Stages:
+  - Stage 1, skepticisms and desires: the persona states what it distrusts and wants, with no attractor or force context loaded yet.
+  - Stage 2, attractor review: it reads the attractors and updates its concerns in light of them.
+  - Stage 3, full force review: it reads every stressor and purpose and marks which are handled and which are unhandled from its perspective.
+  - Stage 4: it reports the handled/unhandled analysis back to the parent session.
+- **Draw personas from deliberately disconnected perspectives**: different roles, different incentives, and different vendor families where available (set with `residual add persona ... --model <m> --vendor-family <family>`). `residual verify all` warns when every persona with a vendor family shares one. The `## Persona instantiation` table in skill data shows what backs each persona.
+- **At least one persona takes the devil's-advocate standing** (`--standing devil's-advocate`) and argues toward the negative attractor: how does the system end up there, and which forces would let it? Do not let every persona agree with the walker.
+- Voicing a persona inline is acceptable only for a quick first pass. Say so, and set `--context inline` on that persona so the table stays honest. Anything that matters gets an isolated subagent (`--context isolated`).
+- **Record provenance when a force comes from a persona's voice**: pass `--persona <name> --proposed-by <mind> --approved-by <operator>` to `residual add stressor` (repeat `--persona` for several). `<mind>` is whoever or whatever proposed the force; `<operator>` is the person who approved it. Fix an existing row with `residual update provenance --force <shortname>`.
 - Watch for hyperliminal coupling: when a stressor affects two components that were not expected to be related.
 - Examine **whole-system-residue** before defaulting to a software-only patch (hardware, process, organization, or policy zig).
 - **A stressor is not a bug, and a purpose is not a feature.** A bug is a defect in behavior already decided; a feature is a unit of shipped functionality. Stressors and purposes are the *architectural* framing — the recurring state a force pushes toward or protects — not a restatement of a ticket. They can overlap, but do not record bug tickets as stressors or feature tickets as purposes by default.
