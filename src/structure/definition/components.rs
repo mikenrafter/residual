@@ -27,13 +27,6 @@ pub fn load(residual_dir: &Path) -> Result<Vec<Component>> {
     Ok(result)
 }
 
-pub fn filter_architecture_set<'a>(components: &'a [Component], set: &str) -> Vec<&'a Component> {
-    components
-        .iter()
-        .filter(|c| c.architecture_set == set)
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -88,14 +88,6 @@ fn render_meta_attractor_item_element(attractor: &SnapshotAttractor) -> Element 
     }
 }
 
-pub fn render_meta_force_item(force: &SnapshotMetaForce) -> String {
-    dioxus_ssr::render_element(render_meta_force_item_element(force))
-}
-
-pub fn render_meta_attractor_item(attractor: &SnapshotAttractor) -> String {
-    dioxus_ssr::render_element(render_meta_attractor_item_element(attractor))
-}
-
 pub fn render_defense_forms(_defense: &DefenseSection) -> String {
     // Presence of the defense section gates the forms; content is operator-staged.
     dioxus_ssr::render_element(rsx! {

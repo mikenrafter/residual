@@ -19,7 +19,6 @@ pub mod pairing_dismissals;
 pub mod pairings;
 pub mod personas;
 pub mod purposes;
-pub mod research;
 pub mod residues;
 pub mod stressors;
 pub mod terminology;
@@ -112,24 +111,6 @@ pub fn metadata_dir_for_mutation(cfg: &Config) -> Result<PathBuf> {
     } else {
         Ok(cfg.config_host_dir.clone())
     }
-}
-
-/// Resolve metadata directory for reads/mutations, honoring git sidecar when enabled.
-pub fn effective_metadata_dir(repo_root: &Path, config_path: &Path) -> Result<PathBuf> {
-    let discovery = git_sidecar::discover_config(repo_root)?;
-    metadata_dir_from_parts(repo_root, config_path, &discovery.residual_dir)
-}
-
-/// Print resolved storage banner (S-58) to stdout.
-pub fn print_storage_banner() -> Result<()> {
-    let cwd = std::env::current_dir()?;
-    let discovery = git_sidecar::discover_config(&cwd)?;
-    let sidecar = git_sidecar::SidecarConfig::from_config_file(&discovery.config_path)?;
-    println!(
-        "{}",
-        git_sidecar::format_storage_banner(&discovery, &sidecar)
-    );
-    Ok(())
 }
 
 pub fn init(cfg: &Config, force: bool) -> Result<()> {

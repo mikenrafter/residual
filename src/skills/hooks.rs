@@ -87,12 +87,12 @@ fn classify(text: &str) -> Option<&'static str> {
         guru::TOPIC_WHOLE_SYSTEM_RESIDUE,
         guru::TOPIC_WALK_REMINDER,
     ];
-    for topic in TOPICS {
-        if lower.contains(topic) || topic_keywords(topic).iter().any(|kw| lower.contains(kw)) {
-            return Some(topic);
-        }
-    }
-    None
+    TOPICS
+        .iter()
+        .find(|&topic| {
+            lower.contains(topic) || topic_keywords(topic).iter().any(|kw| lower.contains(kw))
+        })
+        .copied()
 }
 
 fn topic_keywords(topic: &str) -> &'static [&'static str] {

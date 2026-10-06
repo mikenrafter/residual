@@ -41,14 +41,6 @@ impl SessionLock {
             .with_context(|| format!("write lock {}", path.display()))?;
         Ok(Self { path })
     }
-
-    pub fn release(self) -> Result<()> {
-        if self.path.exists() {
-            fs::remove_file(&self.path)
-                .with_context(|| format!("release lock {}", self.path.display()))?;
-        }
-        Ok(())
-    }
 }
 
 impl Drop for SessionLock {

@@ -23,7 +23,7 @@ pub fn write_lexicon(residual_dir: &Path, terms: &[Term]) -> Result<()> {
             let mut wtr = csv::WriterBuilder::new()
                 .has_headers(false)
                 .from_writer(&mut row);
-            wtr.write_record(&[
+            wtr.write_record([
                 t.term.as_str(),
                 t.definition.as_str(),
                 t.domain.as_str(),
@@ -87,14 +87,11 @@ fn residues_is_matrix_header(header: &str) -> bool {
         .unwrap_or(false)
 }
 
-fn residues_to_rows(
-    residues: &[Residue],
-) -> (
-    Vec<String>,
-    BTreeMap<String, BTreeMap<String, (String, String)>>,
-) {
+type ResidueCells = BTreeMap<String, BTreeMap<String, (String, String)>>;
+
+fn residues_to_rows(residues: &[Residue]) -> (Vec<String>, ResidueCells) {
     let mut components = BTreeSet::new();
-    let mut cells: BTreeMap<String, BTreeMap<String, (String, String)>> = BTreeMap::new();
+    let mut cells: ResidueCells = BTreeMap::new();
     for r in residues {
         if r.force_id.is_empty() || r.component_id.is_empty() || !r.is_coupled() {
             continue;
@@ -281,7 +278,7 @@ pub fn write_attractors_v3(residual_dir: &Path, attractors: &[Attractor]) -> Res
             let mut wtr = csv::WriterBuilder::new()
                 .has_headers(false)
                 .from_writer(&mut row);
-            wtr.write_record(&[
+            wtr.write_record([
                 a.id.as_str(),
                 a.name.as_str(),
                 a.description.as_str(),
@@ -332,7 +329,7 @@ mod tests {
             domain: "core".into(),
             aliases: "residual".into(),
         };
-        write_lexicon(dir.path(), &[term.clone()]).unwrap();
+        write_lexicon(dir.path(), std::slice::from_ref(&term)).unwrap();
         let terms = read_lexicon(dir.path()).unwrap();
         assert_eq!(terms, vec![term]);
     }
@@ -349,7 +346,7 @@ mod tests {
             "Ri collapses; stressors undefined",
         );
         write_residues(dir.path(), &[residue.clone()]).unwrap();
-        write_attractors_v3(dir.path(), &[attractor.clone()]).unwrap();
+        write_attractors_v3(dir.path(), std::slice::from_ref(&attractor)).unwrap();
         let read = read_residues(dir.path()).unwrap();
         assert_eq!(read.len(), 1);
         assert_eq!(read[0].force_id, "S-01");

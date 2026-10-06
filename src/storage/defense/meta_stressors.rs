@@ -56,7 +56,7 @@ fn write_all(residual_dir: &Path, rows: &[MetaStressor]) -> Result<()> {
             let mut wtr = csv::WriterBuilder::new()
                 .has_headers(false)
                 .from_writer(&mut row);
-            wtr.write_record(&[&s.id, &s.shortname, &s.description])?;
+            wtr.write_record([&s.id, &s.shortname, &s.description])?;
             wtr.flush()?;
         }
         buf.push_str(std::str::from_utf8(&row)?);

@@ -8,7 +8,6 @@ pub mod install;
 pub mod installer;
 pub mod personas;
 pub mod phases;
-pub mod research;
 pub mod shared;
 
 pub const SKILLS: &[(&str, &str, u32)] = &[
@@ -192,18 +191,6 @@ pub fn check(name: &str, agent: &str) -> Result<()> {
     Ok(())
 }
 
-pub fn generate_completions() -> Result<()> {
-    crate::cli::help::generate_completions()
-}
-
-pub fn generate_man() -> Result<()> {
-    crate::cli::help::generate_man()
-}
-
-pub fn install_hook() -> Result<()> {
-    crate::verification::git_hook::install()
-}
-
 /// Rough token estimate: ~0.75 tokens per character (conservative)
 pub fn estimate_tokens(content: &str) -> usize {
     (content.len() as f64 * 0.75) as usize
@@ -240,7 +227,7 @@ mod tests {
         // "hello world" = 11 chars → 11 * 0.75 = 8
         let tokens = estimate_tokens("hello world");
         assert!(
-            tokens >= 6 && tokens <= 10,
+            (6..=10).contains(&tokens),
             "expected ~8 tokens (±2), got {}",
             tokens
         );

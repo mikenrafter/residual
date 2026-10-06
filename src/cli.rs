@@ -1665,7 +1665,6 @@ mod tests {
     }
 
     mod cli_integration {
-        use super::*;
         use crate::config::Config;
         use crate::storage;
         use std::process::Command;

@@ -123,6 +123,7 @@ impl NkpMatrix {
         totals
     }
 
+    #[cfg(test)]
     pub fn hyperliminal_pairs(&self) -> Vec<(String, String)> {
         let num_cols = self.components.len();
         let mut pairs = Vec::new();

@@ -64,7 +64,7 @@ fn write_all(residual_dir: &Path, rows: &[Purpose]) -> Result<()> {
             let mut wtr = csv::WriterBuilder::new()
                 .has_headers(false)
                 .from_writer(&mut row);
-            wtr.write_record(&[
+            wtr.write_record([
                 &p.id,
                 &p.shortname,
                 &p.description,
@@ -148,17 +148,6 @@ pub fn next_id(purposes: &[Purpose]) -> String {
 mod tests {
     use super::*;
     use tempfile::tempdir;
-
-    fn make_purpose(id: &str) -> Purpose {
-        Purpose {
-            id: id.to_string(),
-            shortname: String::new(),
-            description: "desc".to_string(),
-            attractor_id: "A-01".to_string(),
-            naive_change: "feat".to_string(),
-            outcomes: "system enables login".to_string(),
-        }
-    }
 
     #[test]
     fn purpose_with_shortname_roundtrips() {

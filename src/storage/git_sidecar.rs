@@ -554,15 +554,6 @@ pub fn persist_if_sidecar(cfg: &crate::config::Config, metadata_root: &Path) -> 
     Ok(())
 }
 
-/// Resolve effective metadata directory (sidecar branch tip when enabled).
-pub fn effective_residual_dir(repo_root: &Path, sidecar: &SidecarConfig) -> Result<PathBuf> {
-    if sidecar.enabled {
-        read_sidecar_metadata(repo_root, sidecar)
-    } else {
-        Ok(repo_root.join("residual"))
-    }
-}
-
 /// Read metadata from sidecar branch tip, not working tree. Permissive: falls back to
 /// the trunk metadata branch when the current code branch has none of its own.
 pub fn read_sidecar_metadata(repo_root: &Path, sidecar: &SidecarConfig) -> Result<PathBuf> {
@@ -584,6 +575,7 @@ pub fn write_sidecar_metadata(repo_root: &Path, sidecar: &SidecarConfig) -> Resu
 }
 
 /// Tag scan: code from cwd working tree, force/component IDs from sidecar metadata.
+#[cfg(test)]
 pub fn tag_scan_sources(repo_root: &Path, sidecar: &SidecarConfig) -> Result<(PathBuf, PathBuf)> {
     let code_root = repo_root.to_path_buf();
     let meta_root = if sidecar.enabled {
@@ -843,15 +835,6 @@ pub fn check_working_tree_policy(
     }))
 }
 
-/// Surface resolved config path + sidecar branch on command output (S-58).
-pub fn format_storage_banner(discovery: &ConfigDiscovery, sidecar: &SidecarConfig) -> String {
-    format!(
-        "config: {} | sidecar branch: {}",
-        discovery.config_path.display(),
-        sidecar.branch
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1043,26 +1026,6 @@ S-99,working-tree-only,stale,none,,A-01\n",
         assert!(
             warning.staged_paths.iter().any(|p| p.contains("residual")),
             "warning must list staged residual paths"
-        );
-    }
-
-    #[test]
-    fn format_storage_banner_surfaces_config_path_and_sidecar_branch() {
-        let dir = tempdir().unwrap();
-        let discovery = ConfigDiscovery {
-            config_path: dir.path().join("residual/config.toml"),
-            residual_dir: dir.path().join("residual"),
-            source: ConfigSource::InRepo,
-        };
-        let sidecar = SidecarConfig::default();
-        let banner = format_storage_banner(&discovery, &sidecar);
-        assert!(
-            banner.contains("config.toml") || banner.contains("config:"),
-            "banner must surface resolved config path (S-58)"
-        );
-        assert!(
-            banner.contains("residual/metadata") || banner.contains("sidecar"),
-            "banner must surface sidecar branch name (S-58)"
         );
     }
 

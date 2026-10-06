@@ -15,7 +15,7 @@ fn write_all(residual_dir: &Path, rows: &[Component]) -> Result<()> {
             let mut wtr = csv::WriterBuilder::new()
                 .has_headers(false)
                 .from_writer(&mut row);
-            wtr.write_record(&[&c.name, &c.description, &c.status, &c.architecture_set])?;
+            wtr.write_record([&c.name, &c.description, &c.status, &c.architecture_set])?;
             wtr.flush()?;
         }
         buf.push_str(std::str::from_utf8(&row)?);
@@ -37,7 +37,7 @@ fn extend_residues_header(residual_dir: &Path, component_name: &str) -> Result<(
         lines.push("force".to_string());
     }
     let header_parts: Vec<&str> = lines[0].split(',').map(str::trim).collect();
-    if header_parts.iter().any(|c| *c == component_name) {
+    if header_parts.contains(&component_name) {
         return Ok(());
     }
     lines[0] = format!("{},{}", lines[0].trim_end_matches(','), component_name);
@@ -78,6 +78,7 @@ pub(crate) fn append_idempotent_inner(
 }
 
 /// Append a component to components.csv and extend residues.csv header with its name column.
+#[cfg(test)]
 pub fn append(
     residual_dir: &Path,
     name: &str,
@@ -92,6 +93,7 @@ pub fn append(
 }
 
 /// Idempotent append — no-op when component name already exists.
+#[cfg(test)]
 pub fn append_idempotent(
     residual_dir: &Path,
     name: &str,
@@ -119,6 +121,7 @@ pub(crate) fn set_status_inner(residual_dir: &Path, name: &str, status: &str) ->
 
 /// Update status for an existing component (e.g. proposed → actual). Errors if name unknown.
 /// Session/change-detection guarded like other mutators.
+#[cfg(test)]
 pub fn set_status(residual_dir: &Path, name: &str, status: &str) -> Result<()> {
     let session = crate::storage::integrity::sessions::begin_mutation(residual_dir, false)?;
     set_status_inner(residual_dir, name, status)?;

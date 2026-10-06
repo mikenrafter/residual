@@ -10,7 +10,7 @@ use anyhow::{bail, Context, Result};
 use serde::Deserialize;
 use std::collections::BTreeSet;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use crate::storage::config::StorageConfig;
 use crate::storage::format::{self, write_attractors_v3};
@@ -20,7 +20,6 @@ use crate::structure::definition::lexicon::Term as LexiconTerm;
 
 #[derive(Debug, Clone)]
 pub struct MigratedV3 {
-    pub format_version: String,
     pub storage: StorageConfig,
     pub toml: String,
 }
@@ -77,7 +76,6 @@ pub fn migrate_naive_to_v3(naive_toml: &str) -> Result<MigratedV3> {
     };
     let toml_out = crate::storage::config::render_v3(&storage);
     Ok(MigratedV3 {
-        format_version: storage.format_version.clone(),
         storage,
         toml: format!(
             "# residual v3 configuration (migrated from naive)\n{}",
@@ -90,7 +88,9 @@ fn is_v3_config(raw: &str) -> bool {
     raw.contains("format_version") || raw.contains("[verification]") || raw.contains("[storage]")
 }
 
-fn load_naive_attractors(path: &Path) -> Result<Vec<(String, String, String, String, String)>> {
+type NaiveAttractorRow = (String, String, String, String, String);
+
+fn load_naive_attractors(path: &Path) -> Result<Vec<NaiveAttractorRow>> {
     // id, name, valence, description, phase_state
     let mut rdr = csv::ReaderBuilder::new()
         .has_headers(true)
@@ -391,7 +391,6 @@ fn migrate_v3_to_v4_residues(residual_dir: &Path) -> Result<(usize, bool)> {
 #[derive(Debug, Clone, Default)]
 pub struct MigrateSidecarReport {
     pub sidecar_branch: String,
-    pub config_path: PathBuf,
     pub lifted_files: usize,
 }
 
@@ -495,7 +494,6 @@ pub fn migrate_inline_to_sidecar(repo_root: &Path, force: bool) -> Result<Migrat
 
     Ok(MigrateSidecarReport {
         sidecar_branch: branch,
-        config_path,
         lifted_files,
     })
 }
@@ -531,10 +529,8 @@ fn enable_sidecar_in_toml(raw: &str) -> String {
     }
     let mut cfg = if raw.trim().is_empty() {
         StorageConfig::default()
-    } else if let Ok(c) = crate::storage::config::parse_v3(raw) {
-        c
     } else {
-        StorageConfig::default()
+        crate::storage::config::parse_v3(raw).unwrap_or_default()
     };
     cfg.format_version = "v4".to_string();
     format!(
@@ -556,7 +552,7 @@ mod tests {
     fn migration_naive_to_v3() {
         let naive = "[validation]\nstrict = false\n\n[skills]\ntoken_warn = 500\n";
         let v3 = migrate_naive_to_v3(naive).unwrap();
-        assert_eq!(v3.format_version, "v3");
+        assert_eq!(v3.storage.format_version, "v3");
         assert!(v3.storage.change_detection);
         assert!(!v3.storage.super_strict);
         assert_eq!(v3.storage.token_warn, 500);

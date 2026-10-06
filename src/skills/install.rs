@@ -48,6 +48,7 @@ pub fn install_path(name: &str, agent: &Agent, global: bool) -> Result<PathBuf> 
     Ok(path)
 }
 
+#[cfg(test)]
 pub fn installed_version(name: &str, agent: &Agent, global: bool) -> Result<Option<u32>> {
     let path = install_path(name, agent, global)?;
     if !path.exists() {
@@ -265,8 +266,6 @@ mod tests {
 
     #[test]
     fn installed_version_missing_file_returns_none() {
-        let dir = tempdir().unwrap();
-        let path = dir.path().join("no-such-file.md");
         // installed_version needs an agent+name, but we can test via a
         // path that doesn't exist by writing a helper that directly reads.
         // Since installed_version takes name+agent+global, we need a way to

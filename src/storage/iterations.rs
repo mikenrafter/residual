@@ -76,8 +76,7 @@ fn parse_front_matter(content: &str, n: usize) -> IterationMeta {
     let mut notes = String::new();
 
     // Extract content between first --- and second ---
-    let inner = if content.starts_with("---") {
-        let after = &content[3..];
+    let inner = if let Some(after) = content.strip_prefix("---") {
         if let Some(end) = after.find("---") {
             &after[..end]
         } else {
