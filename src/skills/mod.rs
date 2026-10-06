@@ -1,3 +1,4 @@
+// @component: skills-phases, skills-installer
 use crate::config::Config;
 use anyhow::{Context, Result};
 

@@ -1,3 +1,4 @@
+// @component: skills-defense-personas, structure-defense-strategy, structure-defense-progress, structure-defense-pitches
 //! Defense markdown artifacts — personas, strategy, progress, pitches.
 
 use anyhow::Result;

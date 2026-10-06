@@ -1,3 +1,4 @@
+// @component: view-nkp-graph
 // Alternative "hypergraph" rendering of the live NKP graph. Instead of
 // expanding each force into a component-component clique, every force is its
 // own small node joined to each component it touches (bipartite force <->

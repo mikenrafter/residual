@@ -1,3 +1,4 @@
+// @component: structure-analysis-pairings
 //! pairings.csv — attractor pairings (AP-nn). Absent file means no pairings.
 
 use anyhow::Result;

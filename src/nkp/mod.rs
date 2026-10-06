@@ -1,3 +1,4 @@
+// @component: structure-analysis
 use anyhow::Result;
 use std::collections::{HashMap, HashSet};
 

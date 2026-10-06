@@ -1,3 +1,4 @@
+// @component: skills-installer
 //! Installer — skill-install and skill check-install (rename from skill-check).
 
 use anyhow::Result;

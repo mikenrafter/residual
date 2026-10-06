@@ -1,3 +1,4 @@
+// @component: skills-phases
 //! Phases — all phase skills (stub + full) + data each skill needs.
 //! Owns: skill-list, skill-show, skill-data, and ATAM+FMEA prose content.
 //!

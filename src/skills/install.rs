@@ -1,3 +1,4 @@
+// @component: skills-installer
 use anyhow::{Context, Result};
 use std::path::PathBuf;
 

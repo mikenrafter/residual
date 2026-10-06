@@ -1,3 +1,4 @@
+// @component: storage-git-sidecar, storage-branch-sync
 //! Git sidecar branch storage — metadata on orphan branch, code on working branch.
 //!
 //! All writes to the sidecar branch(es) go through git plumbing (hash-object,

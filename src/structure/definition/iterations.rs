@@ -1,3 +1,4 @@
+// @component: structure-definition-iterations
 //! Iterations schema — n/k/p, notes, iteration-complete, component name list.
 
 #[derive(Debug, Clone, PartialEq, Eq)]

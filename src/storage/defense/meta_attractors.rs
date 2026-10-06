@@ -1,3 +1,4 @@
+// @component: structure-defense-analysis
 //! Meta-attractors — MA-* namespace in defense/meta-attractors.csv only.
 
 use anyhow::Result;

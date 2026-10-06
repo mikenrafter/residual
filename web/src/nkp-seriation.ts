@@ -1,3 +1,4 @@
+// @component: view-nkp-graph
 // Seriated coupling matrix: an alternative to the force-directed NKP graph.
 //
 // Component x component heatmap where each off-diagonal cell counts the
