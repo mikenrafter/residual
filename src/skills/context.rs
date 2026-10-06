@@ -194,6 +194,7 @@ pub fn build(cfg: &Config, skill_name: &str) -> Result<String> {
             }
         }
         out.push('\n');
+        out.push_str(&persona_instantiation_section(&personas));
     }
 
     if matches!(skill_name, "stressor-walk" | "purpose-walk") {
@@ -218,6 +219,51 @@ pub fn build(cfg: &Config, skill_name: &str) -> Result<String> {
     }
 
     crate::skills::guru::inject_for_skill(skill_name, &out)
+}
+
+/// `## Persona instantiation`: what backs each persona (model, vendor family,
+/// standing, context) plus advisory notes. Empty when there are no personas.
+fn persona_instantiation_section(personas: &[crate::storage::personas::Persona]) -> String {
+    if personas.is_empty() {
+        return String::new();
+    }
+    fn cell(v: &Option<String>) -> &str {
+        v.as_deref().filter(|v| !v.is_empty()).unwrap_or("—")
+    }
+    let mut out = String::from("## Persona instantiation\n");
+    out.push_str("| name | model | vendor_family | standing | context |\n");
+    out.push_str("|---|---|---|---|---|\n");
+    for p in personas {
+        out.push_str(&format!(
+            "| {} | {} | {} | {} | {} |\n",
+            p.name,
+            cell(&p.model),
+            cell(&p.vendor_family),
+            cell(&p.standing),
+            cell(&p.context)
+        ));
+    }
+    out.push('\n');
+    if !personas
+        .iter()
+        .any(|p| p.standing.as_deref() == Some("devil's-advocate"))
+    {
+        out.push_str(
+            "No persona has the standing `devil's-advocate`; give one persona that standing \
+             (`residual update persona --name <name> --standing devil's-advocate`).\n",
+        );
+    }
+    if personas
+        .iter()
+        .any(|p| p.context.as_deref() != Some("isolated"))
+    {
+        out.push_str(
+            "Some personas run inline or have no context set; run each as an isolated subagent \
+             and record it (`residual update persona --name <name> --context isolated`).\n",
+        );
+    }
+    out.push('\n');
+    out
 }
 
 /// Unmerged per-worktree metadata branches with a merge hint each.

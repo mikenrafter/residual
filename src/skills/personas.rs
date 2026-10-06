@@ -23,7 +23,6 @@ pub struct Persona {
 }
 
 /// Optional field changes for [`update`]; `None` leaves the stored value.
-#[allow(dead_code)] // rg-red stub: instantiation fields are applied in the green phase
 #[derive(Debug, Clone, Default)]
 pub struct PersonaPatch {
     pub role: Option<String>,
@@ -35,15 +34,39 @@ pub struct PersonaPatch {
     pub context: Option<String>,
 }
 
+/// Valid values for a persona's `context`.
+const CONTEXTS: [&str; 2] = ["isolated", "inline"];
+
+fn validate_context(context: Option<&str>) -> Result<()> {
+    match context {
+        Some(c) if !CONTEXTS.contains(&c) => {
+            anyhow::bail!("invalid context '{c}': must be one of isolated, inline")
+        }
+        _ => Ok(()),
+    }
+}
+
 pub fn create(residual_dir: &Path, persona: Persona) -> Result<()> {
+    validate_context(persona.context.as_deref())?;
     let personas_dir = residual_dir.join("personas");
     std::fs::create_dir_all(&personas_dir)?;
     let path = personas_dir.join(format!("{}.md", persona.name));
     // Force attribution lives in provenance.csv; `stressor_ids` is never written.
-    let content = format!(
-        "---\nrole: \"{}\"\nconcerns: \"{}\"\ndesires: \"{}\"\n---\n",
+    let mut content = format!(
+        "---\nrole: \"{}\"\nconcerns: \"{}\"\ndesires: \"{}\"\n",
         persona.role, persona.concerns, persona.desires
     );
+    for (key, value) in [
+        ("model", &persona.model),
+        ("vendor_family", &persona.vendor_family),
+        ("standing", &persona.standing),
+        ("context", &persona.context),
+    ] {
+        if let Some(v) = value.as_deref().filter(|v| !v.is_empty()) {
+            content.push_str(&format!("{key}: \"{v}\"\n"));
+        }
+    }
+    content.push_str("---\n");
     std::fs::write(&path, content)?;
     Ok(())
 }
@@ -66,8 +89,20 @@ pub fn update(residual_dir: &Path, name: &str, patch: PersonaPatch) -> Result<()
     if let Some(v) = patch.desires {
         persona.desires = v;
     }
-    // rg-red stub: model/vendor_family/standing/context patches are ignored
-    // and `context` is not validated.
+    if patch.model.is_some() {
+        persona.model = patch.model;
+    }
+    if patch.vendor_family.is_some() {
+        persona.vendor_family = patch.vendor_family;
+    }
+    if patch.standing.is_some() {
+        persona.standing = patch.standing;
+    }
+    if patch.context.is_some() {
+        persona.context = patch.context;
+    }
+    // `create` validates the context before writing, so a bad patch leaves
+    // the file untouched.
     create(residual_dir, persona)
 }
 
@@ -168,6 +203,10 @@ fn parse_persona(content: &str, name: String) -> Persona {
     let mut concerns = String::new();
     let mut desires = String::new();
     let mut stressor_ids = Vec::new();
+    let mut model = None;
+    let mut vendor_family = None;
+    let mut standing = None;
+    let mut context = None;
 
     // Extract front-matter between --- delimiters
     let inner = if let Some(after) = content.strip_prefix("---") {
@@ -192,6 +231,18 @@ fn parse_persona(content: &str, name: String) -> Persona {
         } else if let Some(rest) = trimmed.strip_prefix("desires:") {
             desires = rest.trim().trim_matches('"').to_string();
             in_stressor_ids = false;
+        } else if let Some(rest) = trimmed.strip_prefix("model:") {
+            model = field_value(rest);
+            in_stressor_ids = false;
+        } else if let Some(rest) = trimmed.strip_prefix("vendor_family:") {
+            vendor_family = field_value(rest);
+            in_stressor_ids = false;
+        } else if let Some(rest) = trimmed.strip_prefix("standing:") {
+            standing = field_value(rest);
+            in_stressor_ids = false;
+        } else if let Some(rest) = trimmed.strip_prefix("context:") {
+            context = field_value(rest);
+            in_stressor_ids = false;
         } else if trimmed.starts_with("stressor_ids:") {
             in_stressor_ids = true;
         } else if in_stressor_ids && trimmed.starts_with("- ") {
@@ -204,18 +255,23 @@ fn parse_persona(content: &str, name: String) -> Persona {
         }
     }
 
-    // rg-red stub: model/vendor_family/standing/context are never parsed.
     Persona {
         name,
         role,
         concerns,
         desires,
         stressor_ids,
-        model: None,
-        vendor_family: None,
-        standing: None,
-        context: None,
+        model,
+        vendor_family,
+        standing,
+        context,
     }
+}
+
+/// Unquoted front-matter value; empty means unset.
+fn field_value(raw: &str) -> Option<String> {
+    let v = raw.trim().trim_matches('"');
+    (!v.is_empty()).then(|| v.to_string())
 }
 
 #[cfg(test)]
