@@ -144,7 +144,13 @@ fn parse_persona(content: &str, name: String) -> Persona {
         }
     }
 
-    Persona { name, role, concerns, desires, stressor_ids }
+    Persona {
+        name,
+        role,
+        concerns,
+        desires,
+        stressor_ids,
+    }
 }
 
 #[cfg(test)]

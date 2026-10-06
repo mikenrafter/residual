@@ -35,7 +35,9 @@ pub fn cli_schema() -> Vec<SubcommandSchema> {
     let mut schema: Vec<SubcommandSchema> = root
         .get_subcommands()
         .filter(|parent| {
-            parent.get_name() == "add" || parent.get_name() == "update" || parent.get_name() == "remove"
+            parent.get_name() == "add"
+                || parent.get_name() == "update"
+                || parent.get_name() == "remove"
         })
         .flat_map(|parent| {
             let parent_name = parent.get_name().to_string();

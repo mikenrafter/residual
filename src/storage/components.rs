@@ -12,13 +12,10 @@ fn write_all(residual_dir: &Path, rows: &[Component]) -> Result<()> {
     for c in rows {
         let mut row = Vec::new();
         {
-            let mut wtr = csv::WriterBuilder::new().has_headers(false).from_writer(&mut row);
-            wtr.write_record(&[
-                &c.name,
-                &c.description,
-                &c.status,
-                &c.architecture_set,
-            ])?;
+            let mut wtr = csv::WriterBuilder::new()
+                .has_headers(false)
+                .from_writer(&mut row);
+            wtr.write_record(&[&c.name, &c.description, &c.status, &c.architecture_set])?;
             wtr.flush()?;
         }
         buf.push_str(std::str::from_utf8(&row)?);
@@ -214,9 +211,12 @@ mod tests {
         init_minimal(&residual);
 
         append_idempotent(&residual, "cli", "Thin hub", "actual", "iter4-cli-hub").unwrap();
-        let added = append_idempotent(&residual, "cli", "Thin hub", "actual", "iter4-cli-hub")
-            .unwrap();
-        assert!(!added, "second append with same name must be idempotent no-op");
+        let added =
+            append_idempotent(&residual, "cli", "Thin hub", "actual", "iter4-cli-hub").unwrap();
+        assert!(
+            !added,
+            "second append with same name must be idempotent no-op"
+        );
 
         let components = load(&residual).unwrap();
         assert_eq!(

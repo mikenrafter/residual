@@ -5,9 +5,9 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::{self, Write};
 use std::path::Path;
 
+use super::forces::ForceMeta;
 use crate::cli::MatrixSortBy;
 use crate::structure::analysis::residues::Residue;
-use super::forces::ForceMeta;
 
 pub struct NkpMatrix {
     pub force_ids: Vec<String>,
@@ -48,12 +48,7 @@ impl NkpMatrix {
         let force_ids: Vec<String> = force_cells.keys().cloned().collect();
         let attractor_ids: Vec<String> = force_ids
             .iter()
-            .map(|id| {
-                attractor_by_force
-                    .get(id)
-                    .cloned()
-                    .unwrap_or_default()
-            })
+            .map(|id| attractor_by_force.get(id).cloned().unwrap_or_default())
             .collect();
         let cells: Vec<Vec<u8>> = force_ids
             .iter()
@@ -239,10 +234,7 @@ impl NkpMatrix {
 
     fn row_label(&self, row_idx: usize, shortnames: &HashMap<String, String>) -> String {
         let id = &self.force_ids[row_idx];
-        shortnames
-            .get(id)
-            .cloned()
-            .unwrap_or_else(|| id.clone())
+        shortnames.get(id).cloned().unwrap_or_else(|| id.clone())
     }
 
     fn emit_plan(
@@ -317,23 +309,13 @@ impl NkpMatrix {
         for row in plan {
             match row {
                 EmitRow::Separator(label) => {
-                    let mut cells = vec![
-                        Cell::new(&label)
-                            .add_attribute(Attribute::Bold)
-                            .fg(Color::Magenta),
-                    ];
+                    let mut cells = vec![Cell::new(&label)
+                        .add_attribute(Attribute::Bold)
+                        .fg(Color::Magenta)];
                     for _ in 0..self.components.len() {
-                        cells.push(
-                            Cell::new("─")
-                                .fg(Color::DarkMagenta)
-                                .bg(Color::Black),
-                        );
+                        cells.push(Cell::new("─").fg(Color::DarkMagenta).bg(Color::Black));
                     }
-                    cells.push(
-                        Cell::new("─")
-                            .fg(Color::DarkMagenta)
-                            .bg(Color::Black),
-                    );
+                    cells.push(Cell::new("─").fg(Color::DarkMagenta).bg(Color::Black));
                     table.add_row(cells);
                 }
                 EmitRow::Data(row_idx) => {
@@ -347,11 +329,9 @@ impl NkpMatrix {
             }
         }
 
-        let mut totals_row = vec![
-            Cell::new("total")
-                .add_attribute(Attribute::Bold)
-                .fg(Color::Cyan),
-        ];
+        let mut totals_row = vec![Cell::new("total")
+            .add_attribute(Attribute::Bold)
+            .fg(Color::Cyan)];
         for &t in &col_totals {
             totals_row.push(total_heat_cell(t, max_col));
         }
@@ -633,9 +613,9 @@ mod tests {
         ]);
         let m = NkpMatrix::build_from_residues(&residues, &att);
         let fusions = m.fusion_candidates();
-        assert!(fusions.iter().any(|(a, b)| {
-            (a == "auth" && b == "twin") || (a == "twin" && b == "auth")
-        }));
+        assert!(fusions
+            .iter()
+            .any(|(a, b)| { (a == "auth" && b == "twin") || (a == "twin" && b == "auth") }));
     }
 
     #[test]

@@ -19,7 +19,7 @@ pub mod walk_reminder;
 
 #[allow(unused_imports)]
 pub use crate::verify::{
-    check_links, check_outcomes, parse_outcome, outcome_uses_terminology, LinkViolation,
+    check_links, check_outcomes, outcome_uses_terminology, parse_outcome, LinkViolation,
     OutcomeParts, OutcomeViolation,
 };
 

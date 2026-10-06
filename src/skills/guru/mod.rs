@@ -198,14 +198,24 @@ mod tests {
     #[test]
     fn pairings_block_covers_poles_dimension_and_dismissal() {
         let block = block_for_topic(TOPIC_PAIRINGS).expect("guru must define pairings topic");
-        for word in ["pole", "dimension", "pairing", "valence", "residual add pairing", "residual dismiss pairing"] {
+        for word in [
+            "pole",
+            "dimension",
+            "pairing",
+            "valence",
+            "residual add pairing",
+            "residual dismiss pairing",
+        ] {
             assert!(block.contains(word), "pairings block must mention '{word}'");
         }
     }
 
     #[test]
     fn ledger_block_is_the_shared_fragment() {
-        assert_eq!(block_for_topic(TOPIC_LEDGER), Some(crate::skills::shared::LEDGER));
+        assert_eq!(
+            block_for_topic(TOPIC_LEDGER),
+            Some(crate::skills::shared::LEDGER)
+        );
     }
 
     #[test]

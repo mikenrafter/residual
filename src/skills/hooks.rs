@@ -136,8 +136,7 @@ fn load_state(path: &Path) -> Result<HookState> {
 
 fn save_state(path: &Path, state: &HookState) -> Result<()> {
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)
-            .with_context(|| format!("create {}", parent.display()))?;
+        std::fs::create_dir_all(parent).with_context(|| format!("create {}", parent.display()))?;
     }
     let raw = serde_json::to_string_pretty(state).context("serialize hook state")?;
     std::fs::write(path, raw).with_context(|| format!("write {}", path.display()))
@@ -202,7 +201,10 @@ mod tests {
         let dir = tempdir().unwrap();
         let state_path = dir.path().join("state.json");
         let result = periodic_turn_at(&state_path, 1, "just chatting about lunch plans").unwrap();
-        assert_eq!(result, None, "no guru topic keywords present, must stay silent");
+        assert_eq!(
+            result, None,
+            "no guru topic keywords present, must stay silent"
+        );
         assert!(
             !state_path.exists(),
             "silent no-op must not create a state file"
@@ -269,11 +271,14 @@ mod tests {
         let would_fire_turn = 50;
         let suggestion = build_suggestion(guru::TOPIC_PERSONAS, would_fire_turn);
         let mut seeded = HookState::default();
-        seeded.last_fired_turn.insert(guru::TOPIC_PERSONAS.to_string(), 1);
+        seeded
+            .last_fired_turn
+            .insert(guru::TOPIC_PERSONAS.to_string(), 1);
         seeded.last_suggestion = suggestion;
         save_state(&state_path, &seeded).unwrap();
 
-        let result = periodic_turn_at(&state_path, would_fire_turn, "let's discuss personas").unwrap();
+        let result =
+            periodic_turn_at(&state_path, would_fire_turn, "let's discuss personas").unwrap();
         assert_eq!(
             result, None,
             "dedup must suppress an exact repeat of the last emitted suggestion"
@@ -284,11 +289,16 @@ mod tests {
     fn periodic_turn_topics_are_independent_under_cadence() {
         let dir = tempdir().unwrap();
         let state_path = dir.path().join("state.json");
-        let stressor_hit = periodic_turn_at(&state_path, 1, "discussing the stressor list").unwrap();
+        let stressor_hit =
+            periodic_turn_at(&state_path, 1, "discussing the stressor list").unwrap();
         assert!(stressor_hit.is_some());
 
-        let purpose_hit =
-            periodic_turn_at(&state_path, 2, "what is the purpose behavioral contract here").unwrap();
+        let purpose_hit = periodic_turn_at(
+            &state_path,
+            2,
+            "what is the purpose behavioral contract here",
+        )
+        .unwrap();
         assert!(
             purpose_hit.is_some(),
             "a different topic must not be gated by another topic's cadence"
@@ -297,7 +307,10 @@ mod tests {
 
     #[test]
     fn classify_is_case_insensitive() {
-        assert_eq!(classify("ATTRACTOR review time"), Some(guru::TOPIC_ATTRACTORS));
+        assert_eq!(
+            classify("ATTRACTOR review time"),
+            Some(guru::TOPIC_ATTRACTORS)
+        );
         assert_eq!(classify("nothing relevant here"), None);
     }
 

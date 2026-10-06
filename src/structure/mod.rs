@@ -13,9 +13,7 @@ pub trait AttractorKeyed {
 }
 
 /// Group records by attractor id (sorted keys, not insertion/creation order).
-pub fn group_by_attractor<T: AttractorKeyed + Clone>(
-    items: &[T],
-) -> BTreeMap<String, Vec<T>> {
+pub fn group_by_attractor<T: AttractorKeyed + Clone>(items: &[T]) -> BTreeMap<String, Vec<T>> {
     let mut map: BTreeMap<String, Vec<T>> = BTreeMap::new();
     for item in items {
         map.entry(item.attractor_id().to_string())

@@ -4,7 +4,9 @@ use anyhow::Result;
 use std::path::{Path, PathBuf};
 
 pub fn persona_path(residual_dir: &Path, name: &str) -> PathBuf {
-    residual_dir.join("defense-personas").join(format!("{name}.md"))
+    residual_dir
+        .join("defense-personas")
+        .join(format!("{name}.md"))
 }
 
 pub fn strategy_path(residual_dir: &Path, name: &str) -> PathBuf {
@@ -99,7 +101,11 @@ mod tests {
         let path = write_persona(&residual, "hostile-auditor", "# Hostile auditor\n")
             .expect("write_persona must succeed");
         assert_eq!(path, persona_path(&residual, "hostile-auditor"));
-        assert!(path.is_file(), "persona markdown must exist at {}", path.display());
+        assert!(
+            path.is_file(),
+            "persona markdown must exist at {}",
+            path.display()
+        );
         let body = std::fs::read_to_string(&path).unwrap();
         assert!(body.contains("Hostile auditor"));
     }
@@ -138,8 +144,14 @@ mod tests {
         let progress = list_progress(&residual).unwrap();
         let pitches = list_pitches(&residual).unwrap();
 
-        assert!(personas.iter().any(|n| n.contains("voice-a")), "{personas:?}");
-        assert!(strategies.iter().any(|n| n.contains("s1")), "{strategies:?}");
+        assert!(
+            personas.iter().any(|n| n.contains("voice-a")),
+            "{personas:?}"
+        );
+        assert!(
+            strategies.iter().any(|n| n.contains("s1")),
+            "{strategies:?}"
+        );
         assert!(progress.iter().any(|n| n.contains("p1")), "{progress:?}");
         assert!(pitches.iter().any(|n| n.contains("pitch-1")), "{pitches:?}");
     }

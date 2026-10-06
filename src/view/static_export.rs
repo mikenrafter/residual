@@ -423,7 +423,10 @@ mod tests {
         let form = &out[form_start..];
         let form = &form[..form.find("</form>").expect("pairing form closes")];
         for name in ["id", "dimension", "north", "south"] {
-            assert!(form.contains(&format!(r#"name="{name}""#)), "pairing form lacks {name}");
+            assert!(
+                form.contains(&format!(r#"name="{name}""#)),
+                "pairing form lacks {name}"
+            );
         }
         assert!(out.contains("data-pole-list"), "pole list is missing");
     }

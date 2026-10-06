@@ -62,15 +62,11 @@ pub fn route_artifact(path: &str, channel: AudienceChannel) -> Result<()> {
 
     match channel {
         AudienceChannel::RawUnsafe => {
-            bail!(
-                "reject: defense artifact path blocked on raw_unsafe channel: {path}"
-            );
+            bail!("reject: defense artifact path blocked on raw_unsafe channel: {path}");
         }
         AudienceChannel::Translated if is_translated_pitch_path(path) => Ok(()),
         AudienceChannel::Translated => {
-            bail!(
-                "block: only defense/pitches/ paths allowed on translated channel: {path}"
-            );
+            bail!("block: only defense/pitches/ paths allowed on translated channel: {path}");
         }
     }
 }
@@ -105,14 +101,19 @@ mod tests {
 
     #[test]
     fn translated_pitch_passes_routing() {
-        route_artifact("residual/defense/pitches/translated-summary.md", AudienceChannel::Translated)
-            .expect("translated channel must allow sanitized pitch paths");
+        route_artifact(
+            "residual/defense/pitches/translated-summary.md",
+            AudienceChannel::Translated,
+        )
+        .expect("translated channel must allow sanitized pitch paths");
     }
 
     #[test]
     fn is_defense_artifact_path_detects_defense_tree() {
         assert!(is_defense_artifact_path("residual/defense/strategy/x.md"));
-        assert!(is_defense_artifact_path("residual/defense-personas/voice.md"));
+        assert!(is_defense_artifact_path(
+            "residual/defense-personas/voice.md"
+        ));
         assert!(!is_defense_artifact_path("residual/stressors.csv"));
     }
 
@@ -124,7 +125,9 @@ mod tests {
             "audience registry must include locked priors (S-52)"
         );
         assert!(
-            registry.iter().any(|a| a.channel == AudienceChannel::RawUnsafe && a.locked),
+            registry
+                .iter()
+                .any(|a| a.channel == AudienceChannel::RawUnsafe && a.locked),
             "must include at least one locked raw_unsafe (hostile) prior, got: {registry:?}"
         );
         assert!(

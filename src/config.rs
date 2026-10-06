@@ -35,15 +35,27 @@ pub struct SkillsConfig {
     pub token_warn: usize,
 }
 
-fn default_strict() -> bool { true }
-fn default_token_warn() -> usize { 1000 }
+fn default_strict() -> bool {
+    true
+}
+fn default_token_warn() -> usize {
+    1000
+}
 
 impl Default for ValidationConfig {
-    fn default() -> Self { Self { strict: default_strict() } }
+    fn default() -> Self {
+        Self {
+            strict: default_strict(),
+        }
+    }
 }
 
 impl Default for SkillsConfig {
-    fn default() -> Self { Self { token_warn: default_token_warn() } }
+    fn default() -> Self {
+        Self {
+            token_warn: default_token_warn(),
+        }
+    }
 }
 
 impl Default for Config {
@@ -142,8 +154,12 @@ fn parse_any(raw: &str) -> Result<Config> {
             (v.super_strict, v.token_warn)
         } else {
             (
-                shim.validation.map(|v| v.strict).unwrap_or_else(default_strict),
-                shim.skills.map(|s| s.token_warn).unwrap_or_else(default_token_warn),
+                shim.validation
+                    .map(|v| v.strict)
+                    .unwrap_or_else(default_strict),
+                shim.skills
+                    .map(|s| s.token_warn)
+                    .unwrap_or_else(default_token_warn),
             )
         };
         return Ok(Config {
@@ -208,7 +224,10 @@ mod tests {
         let dir = tempdir().unwrap();
         let toml_str = "[validation]\nstrict = false\n";
         let cfg = parse_with_dir(toml_str, dir.path());
-        assert!(!cfg.validation.strict, "expected strict=false when set in config");
+        assert!(
+            !cfg.validation.strict,
+            "expected strict=false when set in config"
+        );
     }
 
     #[test]
@@ -247,7 +266,11 @@ config_host = "repo"
         let dir = tempdir().unwrap();
         let repo = dir.path().join("myproject");
         std::fs::create_dir_all(repo.join("residual")).unwrap();
-        std::fs::write(repo.join("residual/config.toml"), "[validation]\nstrict = true\n").unwrap();
+        std::fs::write(
+            repo.join("residual/config.toml"),
+            "[validation]\nstrict = true\n",
+        )
+        .unwrap();
         let parent_residual = dir.path().join("residual");
         std::fs::create_dir_all(&parent_residual).unwrap();
         std::fs::write(

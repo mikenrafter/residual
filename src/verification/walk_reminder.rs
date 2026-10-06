@@ -80,8 +80,7 @@ pub fn load_state(residual_dir: &Path) -> Result<WalkReviewState> {
     if !path.exists() {
         return Ok(WalkReviewState::default());
     }
-    let raw = std::fs::read_to_string(&path)
-        .with_context(|| format!("read {}", path.display()))?;
+    let raw = std::fs::read_to_string(&path).with_context(|| format!("read {}", path.display()))?;
     Ok(state_from_file(&parse_file(&raw)?))
 }
 
@@ -145,10 +144,7 @@ fn prompted_today(last_prompted: Option<&str>) -> bool {
 
 /// Non-blocking verify — always succeeds but may print reminder copy.
 /// Same-day `--deferred` acknowledgement suppresses re-nag until tomorrow.
-pub fn verify_reminder(
-    residual_dir: &Path,
-    interval_days: u32,
-) -> Result<WalkReminderReport> {
+pub fn verify_reminder(residual_dir: &Path, interval_days: u32) -> Result<WalkReminderReport> {
     let state = load_state(residual_dir)?;
     let mut report = WalkReminderReport {
         overdue: Vec::new(),
@@ -174,7 +170,9 @@ pub fn verify_reminder(
                 let days = last
                     .and_then(days_since)
                     .unwrap_or(i64::from(interval_days) + 1);
-                report.messages.push(reminder_message(kind, days, interval_days));
+                report
+                    .messages
+                    .push(reminder_message(kind, days, interval_days));
             }
         }
     }
@@ -237,9 +235,7 @@ mod tests {
             .to_string();
         std::fs::write(
             walk_review_path(&residual),
-            format!(
-                "[last_completed]\npurpose-walk = \"{stale}\"\nstressor-walk = \"{stale}\"\n"
-            ),
+            format!("[last_completed]\npurpose-walk = \"{stale}\"\nstressor-walk = \"{stale}\"\n"),
         )
         .unwrap();
 
@@ -249,8 +245,14 @@ mod tests {
             "overdue walks must produce reminder messages"
         );
         assert!(
-            report.messages.iter().any(|m| m.to_lowercase().contains("purpose"))
-                && report.messages.iter().any(|m| m.to_lowercase().contains("stressor")),
+            report
+                .messages
+                .iter()
+                .any(|m| m.to_lowercase().contains("purpose"))
+                && report
+                    .messages
+                    .iter()
+                    .any(|m| m.to_lowercase().contains("stressor")),
             "separate prompts required for purpose-walk AND stressor-walk, got: {:?}",
             report.messages
         );
@@ -267,9 +269,7 @@ mod tests {
             .to_string();
         std::fs::write(
             walk_review_path(&residual),
-            format!(
-                "[last_completed]\npurpose-walk = \"{stale}\"\nstressor-walk = \"{stale}\"\n"
-            ),
+            format!("[last_completed]\npurpose-walk = \"{stale}\"\nstressor-walk = \"{stale}\"\n"),
         )
         .unwrap();
 

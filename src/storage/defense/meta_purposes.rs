@@ -56,7 +56,9 @@ fn write_all(residual_dir: &Path, rows: &[MetaPurpose]) -> Result<()> {
     for p in rows {
         let mut row = Vec::new();
         {
-            let mut wtr = csv::WriterBuilder::new().has_headers(false).from_writer(&mut row);
+            let mut wtr = csv::WriterBuilder::new()
+                .has_headers(false)
+                .from_writer(&mut row);
             wtr.write_record(&[
                 &p.id,
                 &p.shortname,

@@ -70,7 +70,10 @@ fn is_stale(path: &Path, ttl_secs: u64) -> Result<bool> {
     let contents = fs::read_to_string(path)?;
     let acquired = contents
         .lines()
-        .find_map(|l| l.strip_prefix("acquired=").and_then(|v| v.parse::<u64>().ok()))
+        .find_map(|l| {
+            l.strip_prefix("acquired=")
+                .and_then(|v| v.parse::<u64>().ok())
+        })
         .unwrap_or(0);
     Ok(now_secs().saturating_sub(acquired) > ttl_secs)
 }
@@ -88,7 +91,13 @@ pub fn managed_rel_paths(residual_dir: &Path) -> Result<Vec<String>> {
         "config.toml".to_string(),
         ".walk-review.toml".to_string(),
     ];
-    for sub in &["personas", "iterations", "research", "defense", "defense-personas"] {
+    for sub in &[
+        "personas",
+        "iterations",
+        "research",
+        "defense",
+        "defense-personas",
+    ] {
         let dir = residual_dir.join(sub);
         if !dir.is_dir() {
             continue;
@@ -291,7 +300,10 @@ mod tests {
     fn managed_rel_paths_includes_pairing_dismissals_csv() {
         let dir = tempdir().unwrap();
         let paths = managed_rel_paths(dir.path()).unwrap();
-        assert!(paths.contains(&"pairing-dismissals.csv".to_string()), "got {paths:?}");
+        assert!(
+            paths.contains(&"pairing-dismissals.csv".to_string()),
+            "got {paths:?}"
+        );
     }
 
     #[test]

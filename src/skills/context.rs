@@ -1,16 +1,16 @@
-use anyhow::Result;
 use crate::config::Config;
+use anyhow::Result;
 
 pub fn build(cfg: &Config, skill_name: &str) -> Result<String> {
     let dir = crate::storage::metadata_dir(cfg)?;
 
     let attractors = crate::storage::attractors::load(&dir).unwrap_or_default();
-    let stressors  = crate::storage::stressors::load(&dir).unwrap_or_default();
-    let purposes   = crate::storage::purposes::load(&dir).unwrap_or_default();
-    let terms      = crate::storage::format::read_lexicon(&dir).unwrap_or_default();
-    let personas   = crate::storage::personas::load_all(&dir).unwrap_or_default();
+    let stressors = crate::storage::stressors::load(&dir).unwrap_or_default();
+    let purposes = crate::storage::purposes::load(&dir).unwrap_or_default();
+    let terms = crate::storage::format::read_lexicon(&dir).unwrap_or_default();
+    let personas = crate::storage::personas::load_all(&dir).unwrap_or_default();
     let dismissals = crate::storage::pairing_dismissals::load(&dir).unwrap_or_default();
-    let pairings   = crate::storage::pairings::load(&dir).unwrap_or_default();
+    let pairings = crate::storage::pairings::load(&dir).unwrap_or_default();
 
     // NKP summary from residues.csv (v4 canonical coupling source).
     let nkp = crate::nkp::matrix::NkpMatrix::build_from_dir(&dir).unwrap_or_else(|_| {
@@ -35,75 +35,77 @@ pub fn build(cfg: &Config, skill_name: &str) -> Result<String> {
 
     match skill_name {
         "purpose-walk" => {
-            want_attractors  = true;
-            want_stressors   = false;
-            want_purposes    = true;
+            want_attractors = true;
+            want_stressors = false;
+            want_purposes = true;
             want_terminology = true;
-            want_personas    = false;
-            want_nkp         = false;
-            want_defense     = false;
+            want_personas = false;
+            want_nkp = false;
+            want_defense = false;
         }
         "stressor-walk" => {
-            want_attractors  = true;
-            want_stressors   = true;
-            want_purposes    = true;
+            want_attractors = true;
+            want_stressors = true;
+            want_purposes = true;
             want_terminology = true;
-            want_personas    = true;
-            want_nkp         = false;
-            want_defense     = false;
+            want_personas = true;
+            want_nkp = false;
+            want_defense = false;
         }
         "integrate" => {
-            want_attractors  = true;
-            want_stressors   = true;
-            want_purposes    = true;
+            want_attractors = true;
+            want_stressors = true;
+            want_purposes = true;
             want_terminology = true;
-            want_personas    = false;
-            want_nkp         = true;
-            want_defense     = false;
+            want_personas = false;
+            want_nkp = true;
+            want_defense = false;
         }
         "fmea" | "atam" => {
-            want_attractors  = true;
-            want_stressors   = true;
-            want_purposes    = true;
+            want_attractors = true;
+            want_stressors = true;
+            want_purposes = true;
             want_terminology = true;
-            want_personas    = true;
-            want_nkp         = true;
-            want_defense     = false;
+            want_personas = true;
+            want_nkp = true;
+            want_defense = false;
         }
         "naive-draft" => {
-            want_attractors  = false;
-            want_stressors   = false;
-            want_purposes    = true;
+            want_attractors = false;
+            want_stressors = false;
+            want_purposes = true;
             want_terminology = true;
-            want_personas    = false;
-            want_nkp         = false;
-            want_defense     = false;
+            want_personas = false;
+            want_nkp = false;
+            want_defense = false;
         }
         "defense-walk" => {
-            want_attractors  = false;
-            want_stressors   = false;
-            want_purposes    = false;
+            want_attractors = false;
+            want_stressors = false;
+            want_purposes = false;
             want_terminology = false;
-            want_personas    = false;
-            want_nkp         = false;
-            want_defense     = true;
+            want_personas = false;
+            want_nkp = false;
+            want_defense = true;
         }
         _ => {
             // default: everything
-            want_attractors  = true;
-            want_stressors   = true;
-            want_purposes    = true;
+            want_attractors = true;
+            want_stressors = true;
+            want_purposes = true;
             want_terminology = true;
-            want_personas    = true;
-            want_nkp         = true;
-            want_defense     = false;
+            want_personas = true;
+            want_nkp = true;
+            want_defense = false;
         }
     }
 
     let mut out = String::new();
     out.push_str(&format!("# Residual Context — {}\n\n", skill_name));
     if !want_defense {
-        if let Some(bootstrap) = bootstrap_status_section(attractors.len(), stressors.len(), purposes.len()) {
+        if let Some(bootstrap) =
+            bootstrap_status_section(attractors.len(), stressors.len(), purposes.len())
+        {
             out.push_str(&bootstrap);
         }
         out.push_str(&verify_status_section(cfg)?);
@@ -210,7 +212,12 @@ pub fn build(cfg: &Config, skill_name: &str) -> Result<String> {
 /// `north · AP-01 · <dimension>`, or `—` when unpaired.
 fn pole_cell(pairings: &[crate::storage::pairings::Pairing], attractor_id: &str) -> String {
     match crate::structure::analysis::pairings::pole_of(pairings, attractor_id) {
-        Some(at) => format!("{} · {} · {}", at.pole.as_str(), at.pairing.id, at.pairing.dimension),
+        Some(at) => format!(
+            "{} · {} · {}",
+            at.pole.as_str(),
+            at.pairing.id,
+            at.pairing.dimension
+        ),
         None => "—".to_string(),
     }
 }
@@ -302,11 +309,21 @@ fn defense_summary_section(residual_dir: &std::path::Path) -> Result<String> {
     Ok(out)
 }
 
-fn bootstrap_status_section(n_attractors: usize, n_stressors: usize, n_purposes: usize) -> Option<String> {
+fn bootstrap_status_section(
+    n_attractors: usize,
+    n_stressors: usize,
+    n_purposes: usize,
+) -> Option<String> {
     let mut issues: Vec<String> = Vec::new();
-    if n_attractors == 0 { issues.push("0 attractors".to_string()); }
-    if n_stressors == 0  { issues.push("0 stressors".to_string()); }
-    if n_purposes == 0   { issues.push("0 purposes".to_string()); }
+    if n_attractors == 0 {
+        issues.push("0 attractors".to_string());
+    }
+    if n_stressors == 0 {
+        issues.push("0 stressors".to_string());
+    }
+    if n_purposes == 0 {
+        issues.push("0 purposes".to_string());
+    }
     if n_attractors > n_stressors && n_stressors > 0 {
         issues.push(format!(
             "{n_attractors} attractor(s) but only {n_stressors} stressor(s) — stress space underexplored"
@@ -383,7 +400,10 @@ fn verify_status_section(cfg: &Config) -> Result<String> {
         out.push_str(&format!("- link [{}] {}: {}\n", v.source, v.id, v.message));
     }
     if total > 16 {
-        out.push_str(&format!("- …and {} more (run `residual verify all`)\n", total - 16));
+        out.push_str(&format!(
+            "- …and {} more (run `residual verify all`)\n",
+            total - 16
+        ));
     }
     out.push('\n');
 
@@ -405,9 +425,9 @@ fn verify_status_section(cfg: &Config) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tempfile::tempdir;
     use crate::config::Config;
     use crate::storage::{format, stressors};
+    use tempfile::tempdir;
 
     fn cfg_for(dir: &std::path::Path) -> Config {
         Config::for_test_residual_dir(dir)
@@ -418,7 +438,10 @@ mod tests {
         let dir = tempdir().unwrap();
         let cfg = cfg_for(dir.path());
         let out = build(&cfg, "naive-draft").unwrap();
-        assert!(out.contains("## Purposes"), "naive-draft context must include Purposes");
+        assert!(
+            out.contains("## Purposes"),
+            "naive-draft context must include Purposes"
+        );
     }
 
     #[test]
@@ -426,7 +449,10 @@ mod tests {
         let dir = tempdir().unwrap();
         let cfg = cfg_for(dir.path());
         let out = build(&cfg, "naive-draft").unwrap();
-        assert!(!out.contains("## Stressors"), "naive-draft context must not include Stressors");
+        assert!(
+            !out.contains("## Stressors"),
+            "naive-draft context must not include Stressors"
+        );
     }
 
     #[test]
@@ -434,9 +460,18 @@ mod tests {
         let dir = tempdir().unwrap();
         let cfg = cfg_for(dir.path());
         let out = build(&cfg, "unknown-skill").unwrap();
-        assert!(out.contains("## Purposes"), "unknown skill should include Purposes");
-        assert!(out.contains("## Stressors"), "unknown skill should include Stressors");
-        assert!(out.contains("## Attractors"), "unknown skill should include Attractors");
+        assert!(
+            out.contains("## Purposes"),
+            "unknown skill should include Purposes"
+        );
+        assert!(
+            out.contains("## Stressors"),
+            "unknown skill should include Stressors"
+        );
+        assert!(
+            out.contains("## Attractors"),
+            "unknown skill should include Attractors"
+        );
     }
 
     // RED TEST: documents flaw — N in context.rs counts all entities (attractors+stressors+purposes)
@@ -448,7 +483,12 @@ mod tests {
         let cfg = cfg_for(dir.path());
         format::append_lexicon(
             dir.path(),
-            crate::structure::definition::lexicon::Term { term: "auth".into(), definition: "authentication".into(), domain: "".into(), aliases: "".into() },
+            crate::structure::definition::lexicon::Term {
+                term: "auth".into(),
+                definition: "authentication".into(),
+                domain: "".into(),
+                aliases: "".into(),
+            },
         )
         .unwrap();
         stressors::append(
@@ -486,7 +526,10 @@ mod tests {
         let dir = tempdir().unwrap();
         let cfg = cfg_for(dir.path());
         let out = build(&cfg, "naive-draft").unwrap();
-        assert!(out.contains("## Bootstrap Required"), "empty ledger must emit bootstrap section");
+        assert!(
+            out.contains("## Bootstrap Required"),
+            "empty ledger must emit bootstrap section"
+        );
         assert!(out.contains("0 purposes"), "must flag missing purposes");
     }
 
@@ -497,9 +540,13 @@ mod tests {
         crate::storage::attractors::append(
             dir.path(),
             crate::structure::analysis::attractors::Attractor::new(
-                "A-01", "healthy system", "system runs", "system down",
+                "A-01",
+                "healthy system",
+                "system runs",
+                "system down",
             ),
-        ).unwrap();
+        )
+        .unwrap();
         stressors::append(
             dir.path(),
             stressors::Stressor {
@@ -510,7 +557,8 @@ mod tests {
                 naive_change: "none".into(),
                 outcomes: "system handles load".into(),
             },
-        ).unwrap();
+        )
+        .unwrap();
         crate::storage::purposes::append(
             dir.path(),
             crate::storage::purposes::Purpose {
@@ -521,9 +569,13 @@ mod tests {
                 naive_change: "request handling".into(),
                 outcomes: "system serves requests".into(),
             },
-        ).unwrap();
+        )
+        .unwrap();
         let out = build(&cfg, "naive-draft").unwrap();
-        assert!(!out.contains("## Bootstrap Required"), "populated ledger must not emit bootstrap section");
+        assert!(
+            !out.contains("## Bootstrap Required"),
+            "populated ledger must not emit bootstrap section"
+        );
     }
 
     #[test]
@@ -534,9 +586,13 @@ mod tests {
             crate::storage::attractors::append(
                 dir.path(),
                 crate::structure::analysis::attractors::Attractor::new(
-                    format!("A-0{i}"), format!("state {i}"), "up", "down",
+                    format!("A-0{i}"),
+                    format!("state {i}"),
+                    "up",
+                    "down",
                 ),
-            ).unwrap();
+            )
+            .unwrap();
         }
         stressors::append(
             dir.path(),
@@ -548,10 +604,17 @@ mod tests {
                 naive_change: "none".into(),
                 outcomes: "system handles load".into(),
             },
-        ).unwrap();
+        )
+        .unwrap();
         let out = build(&cfg, "integrate").unwrap();
-        assert!(out.contains("## Bootstrap Required"), "attractors > stressors must emit bootstrap");
-        assert!(out.contains("underexplored"), "must flag underexplored stress space");
+        assert!(
+            out.contains("## Bootstrap Required"),
+            "attractors > stressors must emit bootstrap"
+        );
+        assert!(
+            out.contains("underexplored"),
+            "must flag underexplored stress space"
+        );
     }
 
     #[test]
@@ -577,7 +640,10 @@ mod tests {
         )
         .unwrap();
         let out = build(&cfg, "purpose-walk").unwrap();
-        assert!(out.contains("## Verify status"), "expected verify status section");
+        assert!(
+            out.contains("## Verify status"),
+            "expected verify status section"
+        );
         assert!(
             out.contains("Strict mode") || out.contains("fix before"),
             "strict config should instruct fix-before-analysis, got: {}",
@@ -682,14 +748,24 @@ S-01,main-only,Main ledger,,,A-01\n",
     }
 
     fn seed_paired_ledger(dir: &std::path::Path) {
-        for (id, name) in [("A-01", "Powerful Model Availability"), ("A-02", "Decision Ownership"), ("A-03", "Context Window")] {
+        for (id, name) in [
+            ("A-01", "Powerful Model Availability"),
+            ("A-02", "Decision Ownership"),
+            ("A-03", "Context Window"),
+        ] {
             crate::storage::attractors::append(
                 dir,
                 crate::storage::attractors::Attractor::new(id, name, "ok", "bad"),
             )
             .unwrap();
         }
-        crate::storage::pairings::add(dir, "machine capability relative to the operator", "A-02", "A-01").unwrap();
+        crate::storage::pairings::add(
+            dir,
+            "machine capability relative to the operator",
+            "A-02",
+            "A-01",
+        )
+        .unwrap();
     }
 
     #[test]
@@ -698,7 +774,10 @@ S-01,main-only,Main ledger,,,A-01\n",
         let cfg = cfg_for(dir.path());
         seed_paired_ledger(dir.path());
         let out = build(&cfg, "stressor-walk").unwrap();
-        assert!(out.contains("| id | name | pole | positive_state | negative_state |"), "got {out}");
+        assert!(
+            out.contains("| id | name | pole | positive_state | negative_state |"),
+            "got {out}"
+        );
         assert!(
             out.contains("| A-02 | Decision Ownership | north · AP-01 · machine capability relative to the operator |"),
             "got {out}"
@@ -709,7 +788,10 @@ S-01,main-only,Main ledger,,,A-01\n",
         );
         assert!(out.contains("| A-03 | Context Window | — |"), "got {out}");
         let attractors_csv = std::fs::read_to_string(dir.path().join("attractors.csv")).unwrap();
-        assert!(!attractors_csv.contains("north") && !attractors_csv.contains("AP-01"), "poles live only in pairings.csv");
+        assert!(
+            !attractors_csv.contains("north") && !attractors_csv.contains("AP-01"),
+            "poles live only in pairings.csv"
+        );
     }
 
     #[test]
@@ -718,25 +800,43 @@ S-01,main-only,Main ledger,,,A-01\n",
         let cfg = cfg_for(dir.path());
         seed_paired_ledger(dir.path());
         let out = build(&cfg, "purpose-walk").unwrap();
-        let section = out.split("## Unpaired attractors").nth(1).expect("unpaired section present");
+        let section = out
+            .split("## Unpaired attractors")
+            .nth(1)
+            .expect("unpaired section present");
         let section = section.split("\n## ").next().unwrap_or(section);
         assert!(section.contains("A-03 Context Window"), "got {section}");
-        assert!(!section.contains("A-01"), "paired attractors not listed: {section}");
-        assert!(section.contains("optional"), "pairing is optional: {section}");
+        assert!(
+            !section.contains("A-01"),
+            "paired attractors not listed: {section}"
+        );
+        assert!(
+            section.contains("optional"),
+            "pairing is optional: {section}"
+        );
     }
 
     #[test]
     fn unpaired_section_absent_when_all_paired() {
         let dir = tempdir().unwrap();
         let cfg = cfg_for(dir.path());
-        for (id, name) in [("A-01", "Powerful Model Availability"), ("A-02", "Decision Ownership")] {
+        for (id, name) in [
+            ("A-01", "Powerful Model Availability"),
+            ("A-02", "Decision Ownership"),
+        ] {
             crate::storage::attractors::append(
                 dir.path(),
                 crate::storage::attractors::Attractor::new(id, name, "ok", "bad"),
             )
             .unwrap();
         }
-        crate::storage::pairings::add(dir.path(), "machine capability relative to the operator", "A-02", "A-01").unwrap();
+        crate::storage::pairings::add(
+            dir.path(),
+            "machine capability relative to the operator",
+            "A-02",
+            "A-01",
+        )
+        .unwrap();
         let out = build(&cfg, "stressor-walk").unwrap();
         assert!(!out.contains("## Unpaired attractors"), "got {out}");
     }

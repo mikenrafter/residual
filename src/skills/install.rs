@@ -12,11 +12,14 @@ impl std::str::FromStr for Agent {
     type Err = anyhow::Error;
     fn from_str(s: &str) -> Result<Self> {
         match s {
-            "claude"   => Ok(Agent::Claude),
-            "cursor"   => Ok(Agent::Cursor),
-            "copilot"  => Ok(Agent::Copilot),
+            "claude" => Ok(Agent::Claude),
+            "cursor" => Ok(Agent::Cursor),
+            "copilot" => Ok(Agent::Copilot),
             "agnostic" => Ok(Agent::Agnostic),
-            other => anyhow::bail!("unknown agent '{}': must be claude, cursor, copilot, or agnostic", other),
+            other => anyhow::bail!(
+                "unknown agent '{}': must be claude, cursor, copilot, or agnostic",
+                other
+            ),
         }
     }
 }
@@ -30,9 +33,15 @@ pub fn install_path(name: &str, agent: &Agent, global: bool) -> Result<PathBuf> 
     };
 
     let path = match agent {
-        Agent::Claude => base.join(".claude/commands").join(format!("residual-{}.md", name)),
-        Agent::Cursor => base.join(".cursor/rules").join(format!("residual-{}.mdc", name)),
-        Agent::Copilot => base.join(".github/copilot").join(format!("residual-{}.md", name)),
+        Agent::Claude => base
+            .join(".claude/commands")
+            .join(format!("residual-{}.md", name)),
+        Agent::Cursor => base
+            .join(".cursor/rules")
+            .join(format!("residual-{}.mdc", name)),
+        Agent::Copilot => base
+            .join(".github/copilot")
+            .join(format!("residual-{}.md", name)),
         Agent::Agnostic => base.join(".residual/skills").join(format!("{}.md", name)),
     };
 
@@ -157,12 +166,18 @@ mod tests {
 
     #[test]
     fn agent_from_str_copilot() {
-        assert!(matches!(Agent::from_str("copilot").unwrap(), Agent::Copilot));
+        assert!(matches!(
+            Agent::from_str("copilot").unwrap(),
+            Agent::Copilot
+        ));
     }
 
     #[test]
     fn agent_from_str_agnostic() {
-        assert!(matches!(Agent::from_str("agnostic").unwrap(), Agent::Agnostic));
+        assert!(matches!(
+            Agent::from_str("agnostic").unwrap(),
+            Agent::Agnostic
+        ));
     }
 
     #[test]
@@ -191,7 +206,8 @@ mod tests {
         assert!(
             s.starts_with(&home),
             "expected path to start with home '{}', got '{}'",
-            home, s
+            home,
+            s
         );
         assert!(
             s.ends_with(".claude/commands/residual-purpose-walk.md"),
@@ -280,12 +296,16 @@ mod tests {
         std::fs::write(
             &skill_path,
             "---\nname: purpose-walk\nversion: 0\n---\n# Purpose Walk\n",
-        ).unwrap();
+        )
+        .unwrap();
         // installed_version resolves through install_path which uses cwd,
         // so we test write_skill + installed_version together using write_skill first.
         // Then read the file manually to verify front-matter was preserved.
         let content = std::fs::read_to_string(&skill_path).unwrap();
-        assert!(content.contains("version: 0"), "version should be in front-matter");
+        assert!(
+            content.contains("version: 0"),
+            "version should be in front-matter"
+        );
     }
 
     #[test]

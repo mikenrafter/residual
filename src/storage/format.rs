@@ -171,16 +171,17 @@ fn render_residues_matrix(residues: &[Residue], extra_columns: &[String]) -> Str
                 .expect("csv write to Vec<u8> is infallible");
             wtr.flush().expect("csv flush to Vec<u8> is infallible");
         }
-        buf.push_str(
-            std::str::from_utf8(&out).expect("csv output is always valid UTF-8"),
-        );
+        buf.push_str(std::str::from_utf8(&out).expect("csv output is always valid UTF-8"));
     }
     buf
 }
 
 pub fn format_residues_matrix(residual_dir: &Path) -> Result<String> {
     let extras = registry_component_columns(residual_dir)?;
-    Ok(render_residues_matrix(&read_residues(residual_dir)?, &extras))
+    Ok(render_residues_matrix(
+        &read_residues(residual_dir)?,
+        &extras,
+    ))
 }
 
 pub fn write_residues(residual_dir: &Path, residues: &[Residue]) -> Result<()> {
@@ -355,7 +356,10 @@ mod tests {
         assert_eq!(read[0].component_id, "cli");
         assert_eq!(read[0].status, "1");
         let matrix = std::fs::read_to_string(dir.path().join("residues.csv")).unwrap();
-        assert!(matrix.contains(",1"), "matrix cell should be coupling mark 1");
+        assert!(
+            matrix.contains(",1"),
+            "matrix cell should be coupling mark 1"
+        );
         assert_eq!(read_attractors_v3(dir.path()).unwrap(), vec![attractor]);
     }
 

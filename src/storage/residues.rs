@@ -56,11 +56,7 @@ pub fn force_exists(residual_dir: &Path, force_id: &str) -> Result<bool> {
     Ok(false)
 }
 
-pub fn append_whole_system(
-    residual_dir: &Path,
-    force_id: &str,
-    notes: &str,
-) -> Result<String> {
+pub fn append_whole_system(residual_dir: &Path, force_id: &str, notes: &str) -> Result<String> {
     if notes.trim().is_empty() {
         bail!("--whole-system requires --notes describing the hardware, process, organization, or policy zig");
     }
@@ -108,15 +104,9 @@ fn merge_force_notes(residual_dir: &Path, force_id: &str, notes: &str) -> Result
 }
 
 /// Clear a force×component matrix cell (remove residue coupling).
-pub fn remove_coupling(
-    residual_dir: &Path,
-    force_id: &str,
-    component_id: &str,
-) -> Result<()> {
+pub fn remove_coupling(residual_dir: &Path, force_id: &str, component_id: &str) -> Result<()> {
     let mut all = load(residual_dir)?;
-    all.retain(|r| {
-        !(r.force_id == force_id && r.component_id == component_id && r.is_coupled())
-    });
+    all.retain(|r| !(r.force_id == force_id && r.component_id == component_id && r.is_coupled()));
     crate::storage::format::write_residues(residual_dir, &all)
 }
 
@@ -216,6 +206,9 @@ db,Database,actual,set\n",
             .iter()
             .filter(|r| r.force_id == "S-01" && r.component_id == "db" && r.is_coupled())
             .count();
-        assert_eq!(db_coupled, 1, "db must have exactly one coupling after move");
+        assert_eq!(
+            db_coupled, 1,
+            "db must have exactly one coupling after move"
+        );
     }
 }

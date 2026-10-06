@@ -67,7 +67,11 @@ pub fn load_vocabulary(residual_dir: &Path) -> Result<Vocabulary> {
     let force_ids: HashSet<String> = crate::storage::stressors::load(residual_dir)?
         .into_iter()
         .map(|s| s.id)
-        .chain(crate::storage::purposes::load(residual_dir)?.into_iter().map(|p| p.id))
+        .chain(
+            crate::storage::purposes::load(residual_dir)?
+                .into_iter()
+                .map(|p| p.id),
+        )
         .collect();
 
     Ok(Vocabulary {
@@ -200,10 +204,7 @@ pub fn staged_component_hints(staged_paths: &[String], vocab: &Vocabulary) -> Ve
     out
 }
 
-pub fn suggest_subjects(
-    cfg: &Config,
-    staged_paths: &[String],
-) -> Result<Vec<String>> {
+pub fn suggest_subjects(cfg: &Config, staged_paths: &[String]) -> Result<Vec<String>> {
     let dir = crate::storage::metadata_dir(cfg)?;
     let vocab = load_vocabulary(&dir)?;
     let hints = staged_component_hints(staged_paths, &vocab);
@@ -223,7 +224,12 @@ pub fn suggest_subjects(
                 .iter()
                 .find(|s| s.id == residue.force_id)
                 .map(|s| s.shortname.as_str())
-                .or_else(|| purposes.iter().find(|p| p.id == residue.force_id).map(|p| p.shortname.as_str()));
+                .or_else(|| {
+                    purposes
+                        .iter()
+                        .find(|p| p.id == residue.force_id)
+                        .map(|p| p.shortname.as_str())
+                });
             if let Some(sn) = shortname {
                 let prefix = residue.force_id.to_uppercase();
                 let summary = sn.replace('-', " ");
@@ -256,13 +262,14 @@ pub fn template_for_force(cfg: &Config, shortname: &str) -> Result<String> {
     let stressors = crate::storage::stressors::load(&dir)?;
     let purposes = crate::storage::purposes::load(&dir)?;
 
-    let (canonical_id, shortname) = if let Some(s) = stressors.iter().find(|s| s.shortname == shortname) {
-        (s.id.clone(), s.shortname.clone())
-    } else if let Some(p) = purposes.iter().find(|p| p.shortname == shortname) {
-        (p.id.clone(), p.shortname.clone())
-    } else {
-        anyhow::bail!("no stressor or purpose with shortname '{shortname}'");
-    };
+    let (canonical_id, shortname) =
+        if let Some(s) = stressors.iter().find(|s| s.shortname == shortname) {
+            (s.id.clone(), s.shortname.clone())
+        } else if let Some(p) = purposes.iter().find(|p| p.shortname == shortname) {
+            (p.id.clone(), p.shortname.clone())
+        } else {
+            anyhow::bail!("no stressor or purpose with shortname '{shortname}'");
+        };
 
     let residues = format::read_residues(&dir)?;
     let component = residues
@@ -354,7 +361,10 @@ pub fn run_verify(
             if enforce {
                 bail!("commit message rejected (commit_msg_enforce = true)");
             }
-            println!("WARN (enforce disabled): {} violation(s) — hook would allow this commit.", msgs.len());
+            println!(
+                "WARN (enforce disabled): {} violation(s) — hook would allow this commit.",
+                msgs.len()
+            );
         }
     }
     Ok(())
@@ -453,12 +463,7 @@ mod tests {
         let dir = tempdir().unwrap();
         seed_vocab(dir.path());
         let vocab = load_vocabulary(dir.path()).unwrap();
-        assert!(check_subject(
-            "expand residual-architecture notes",
-            &vocab,
-            false
-        )
-        .is_ok());
+        assert!(check_subject("expand residual-architecture notes", &vocab, false).is_ok());
     }
 
     #[test]
@@ -467,12 +472,7 @@ mod tests {
         seed_vocab(dir.path());
         let vocab = load_vocabulary(dir.path()).unwrap();
         assert!(!check_subject("residue mapping tweak", &vocab, true).is_ok());
-        assert!(check_subject(
-            "verification-git-hook: S-28: hook wiring",
-            &vocab,
-            true
-        )
-        .is_ok());
+        assert!(check_subject("verification-git-hook: S-28: hook wiring", &vocab, true).is_ok());
     }
 
     #[test]

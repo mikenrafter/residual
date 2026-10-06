@@ -77,7 +77,10 @@ mod tests {
             notes: String::new(),
         };
         assert_eq!(residue.force_id, force.id, "residue maps a force id");
-        assert!(!residue.component_id.is_empty(), "residue maps a component id");
+        assert!(
+            !residue.component_id.is_empty(),
+            "residue maps a component id"
+        );
         assert_ne!(
             residue.force_id, residue.component_id,
             "force half and component half are distinct"

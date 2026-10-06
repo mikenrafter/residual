@@ -14,7 +14,11 @@ fn run(dir: &TempDir, args: &[&str]) -> std::process::Output {
 
 fn init(dir: &TempDir) {
     let out = run(dir, &["init"]);
-    assert!(out.status.success(), "init failed: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "init failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
 }
 
 #[test]
