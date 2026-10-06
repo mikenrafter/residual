@@ -269,12 +269,7 @@ mod tests {
 
     #[test]
     fn skill_versions_bumped_for_pairings() {
-        let expected = [
-            ("atam", 4),
-            ("fmea", 4),
-            ("integrate", 5),
-            ("naive-draft", 4),
-        ];
+        let expected = [("atam", 4), ("fmea", 4), ("integrate", 5)];
         for (name, version) in expected {
             let (content, _) = find(name).expect("skill exists");
             assert_eq!(
@@ -295,6 +290,28 @@ mod tests {
                 Some(version),
                 "{name} version"
             );
+        }
+    }
+
+    /// Implementation guidance gained the one-module-per-component rule.
+    #[test]
+    fn implementation_skills_require_one_module_per_component() {
+        for (name, version) in [("naive-draft", 5), ("tdd-implement", 1)] {
+            let (content, _) = find(name).expect("skill exists");
+            assert_eq!(
+                install::parse_version_from_front_matter(content),
+                Some(version),
+                "{name} version"
+            );
+            let lower = content.to_lowercase();
+            for needle in [
+                "own module",
+                "@component:",
+                "two components",
+                "raise it with the operator",
+            ] {
+                assert!(lower.contains(needle), "{name} must mention {needle}");
+            }
         }
     }
 
