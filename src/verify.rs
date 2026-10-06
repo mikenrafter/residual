@@ -292,6 +292,32 @@ pub fn check_links(cfg: &Config) -> Result<Vec<LinkViolation>> {
         }
     }
 
+    let persona_names: std::collections::HashSet<String> =
+        crate::storage::personas::list_names(&dir)?
+            .into_iter()
+            .collect();
+    for row in crate::storage::provenance::load(&dir)? {
+        if !force_ids.contains(&row.force_id) {
+            violations.push(LinkViolation {
+                source: "provenance".to_string(),
+                id: row.force_id.clone(),
+                message: format!("force_id '{}' not found", row.force_id),
+            });
+        }
+        for persona in &row.personas {
+            if !persona_names.contains(persona) {
+                violations.push(LinkViolation {
+                    source: "provenance".to_string(),
+                    id: row.force_id.clone(),
+                    message: format!(
+                        "persona '{}' named for force '{}' not found in personas/",
+                        persona, row.force_id
+                    ),
+                });
+            }
+        }
+    }
+
     Ok(violations)
 }
 
