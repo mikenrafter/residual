@@ -850,4 +850,85 @@ S-01,main-only,Main ledger,,,A-01\n",
         assert!(!out.contains("| pole |"));
         assert!(!out.contains("## Unpaired attractors"));
     }
+
+    // S-76 worktree-metadata-split (rg-red)
+    const SIDECAR_ON: &str = "format_version = \"v4\"\n[storage]\ngit_sidecar_enabled = true\n";
+    const SIDECAR_OFF: &str = "format_version = \"v4\"\n[storage]\n";
+    const WT_BRANCH: &str = "residual/metadata--wt-feat-wt";
+    const WT_HEADING: &str = "## Unmerged worktree metadata branches";
+
+    /// Repo with sidecar enabled, a trunk, and one worktree branch that has diverged.
+    fn repo_with_unmerged_worktree_branch() -> (tempfile::TempDir, Config) {
+        use crate::storage::git_sidecar::testutil::{git_ok, init_repo_with_commit};
+        use crate::storage::git_sidecar::{
+            persist_metadata_to_branch, read_sidecar_metadata, SidecarConfig,
+        };
+
+        let dir = tempdir().unwrap();
+        let repo = dir.path().join("repo");
+        init_repo_with_commit(&repo);
+        std::fs::create_dir_all(repo.join("residual")).unwrap();
+        std::fs::write(repo.join("residual/config.toml"), SIDECAR_ON).unwrap();
+        let cfg = cfg_for(&repo.join("residual"));
+
+        let sc = SidecarConfig::from_config_file(&cfg.config_path).unwrap();
+        read_sidecar_metadata(&repo, &sc).unwrap(); // bootstraps trunk
+        git_ok(&repo, &["branch", WT_BRANCH, &sc.branch]);
+        let changed = tempdir().unwrap();
+        std::fs::write(
+            changed.path().join("stressors.csv"),
+            "changed-in-worktree\n",
+        )
+        .unwrap();
+        persist_metadata_to_branch(&repo, WT_BRANCH, changed.path(), "wt change").unwrap();
+        (dir, cfg)
+    }
+
+    #[test]
+    fn integrate_context_lists_unmerged_worktree_branches_with_a_merge_hint() {
+        use crate::storage::git_sidecar::testutil::git_ok;
+        let (_d, cfg) = repo_with_unmerged_worktree_branch();
+
+        let out = build(&cfg, "integrate").unwrap();
+        assert!(out.contains(WT_HEADING), "missing section in:\n{out}");
+        let line = out
+            .lines()
+            .find(|l| l.contains(WT_BRANCH))
+            .unwrap_or_else(|| panic!("no line naming {WT_BRANCH} in:\n{out}"));
+        assert!(
+            line.replace(WT_BRANCH, "").contains("residual/metadata"),
+            "line must also name the base branch, got: {line}"
+        );
+        assert!(
+            line.contains("residual branch merge-worktree feat-wt"),
+            "line must carry the merge hint, got: {line}"
+        );
+
+        // Once merged into the base (fast-forward stand-in), the section disappears.
+        git_ok(
+            &cfg.repo_root,
+            &["branch", "-f", "residual/metadata", WT_BRANCH],
+        );
+        let merged = build(&cfg, "integrate").unwrap();
+        assert!(
+            !merged.contains(WT_HEADING),
+            "section must be omitted when nothing is unmerged, got:\n{merged}"
+        );
+    }
+
+    #[test]
+    fn worktree_section_is_omitted_when_sidecar_is_disabled_or_skill_is_not_integrate() {
+        let (_d, cfg) = repo_with_unmerged_worktree_branch();
+        assert!(build(&cfg, "integrate").unwrap().contains(WT_HEADING));
+        assert!(
+            !build(&cfg, "naive-draft").unwrap().contains(WT_HEADING),
+            "only the integrate skill surfaces worktree branches"
+        );
+
+        std::fs::write(&cfg.config_path, SIDECAR_OFF).unwrap();
+        assert!(
+            !build(&cfg, "integrate").unwrap().contains(WT_HEADING),
+            "sidecar disabled must omit the section"
+        );
+    }
 }

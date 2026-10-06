@@ -177,6 +177,7 @@ pub struct SidecarStorageConfig {
     pub working_tree_policy: String,
     pub branch_mode: bool,
     pub branch_pattern: String,
+    pub worktree_branch: bool,
 }
 
 /// Parse [storage] sidecar keys from config TOML.
@@ -190,6 +191,7 @@ pub fn parse_sidecar_section(toml_str: &str) -> Result<SidecarStorageConfig> {
         working_tree_policy: doc.storage.git_sidecar.working_tree_policy,
         branch_mode: doc.storage.branch_mode,
         branch_pattern: doc.storage.branch_pattern,
+        worktree_branch: false, // rg-red stub: contract is `[storage] worktree_branch`, default true
     })
 }
 
@@ -325,5 +327,43 @@ walk_reminder_interval_days = 14
         let rendered = render_v3(&cfg);
         assert!(rendered.contains("walk_reminder_enabled = false"));
         assert!(rendered.contains("walk_reminder_interval_days = 14"));
+    }
+
+    // S-76 worktree-metadata-split (rg-red)
+    #[test]
+    fn parse_sidecar_section_worktree_branch_defaults_to_true() {
+        let with_storage = "format_version = \"v4\"\n[storage]\ngit_sidecar_enabled = true\n";
+        assert!(
+            parse_sidecar_section(with_storage).unwrap().worktree_branch,
+            "worktree_branch must default to true when the key is absent"
+        );
+        let no_storage = "format_version = \"v4\"\n";
+        assert!(
+            parse_sidecar_section(no_storage).unwrap().worktree_branch,
+            "worktree_branch must default to true when [storage] is absent"
+        );
+    }
+
+    #[test]
+    fn parse_sidecar_section_reads_worktree_branch_separately_from_branch_mode() {
+        let off = parse_sidecar_section("[storage]\nworktree_branch = false\n").unwrap();
+        assert!(!off.worktree_branch);
+        assert!(!off.branch_mode);
+
+        let on = parse_sidecar_section("[storage]\nworktree_branch = true\n").unwrap();
+        assert!(on.worktree_branch);
+
+        let mode_only = parse_sidecar_section("[storage]\nbranch_mode = true\n").unwrap();
+        assert!(mode_only.branch_mode);
+        assert!(
+            mode_only.worktree_branch,
+            "branch_mode must not affect the worktree_branch default"
+        );
+
+        let both =
+            parse_sidecar_section("[storage]\nbranch_mode = true\nworktree_branch = false\n")
+                .unwrap();
+        assert!(both.branch_mode);
+        assert!(!both.worktree_branch);
     }
 }
