@@ -69,7 +69,13 @@ residual branch sync-commit >/dev/null 2>&1 || true
 
 fn find_git_hooks_dir() -> Result<std::path::PathBuf> {
     let cwd = std::env::current_dir().context("failed to get current directory")?;
-    let mut dir = cwd.as_path();
+    hooks_dir_for(&cwd)
+}
+
+/// Hooks directory for the repository containing `start` (shared hooks dir in a linked worktree).
+fn hooks_dir_for(start: &std::path::Path) -> Result<std::path::PathBuf> {
+    // rg-red stub: still walks up looking for a `.git/hooks` directory
+    let mut dir = start;
     loop {
         let candidate = dir.join(".git/hooks");
         if candidate.is_dir() {
@@ -358,5 +364,48 @@ mod tests {
             1,
             "reinstall must not disturb the foreign tool's content, got:\n{content}"
         );
+    }
+
+    // S-76 worktree-metadata-split (rg-red)
+    fn repo_with_linked_worktree() -> (tempfile::TempDir, std::path::PathBuf, std::path::PathBuf) {
+        use crate::storage::git_sidecar::testutil::{add_worktree, init_repo_with_commit};
+        let dir = tempdir().unwrap();
+        let base = dir.path().canonicalize().unwrap();
+        let repo = base.join("repo");
+        init_repo_with_commit(&repo);
+        let wt = base.join("wt");
+        add_worktree(&repo, &wt, "wt-code");
+        (dir, repo, wt)
+    }
+
+    #[test]
+    fn hooks_dir_for_linked_worktree_is_the_shared_common_hooks_dir() {
+        let (_d, repo, wt) = repo_with_linked_worktree();
+        std::fs::create_dir_all(repo.join(".git/hooks")).unwrap();
+
+        assert_eq!(
+            hooks_dir_for(&repo).unwrap().canonicalize().unwrap(),
+            repo.join(".git/hooks")
+        );
+        assert_eq!(
+            hooks_dir_for(&wt).unwrap().canonicalize().unwrap(),
+            repo.join(".git/hooks"),
+            "a linked worktree shares the main repo's hooks dir"
+        );
+    }
+
+    #[test]
+    fn install_from_linked_worktree_writes_hooks_to_the_shared_hooks_dir() {
+        let (_d, repo, wt) = repo_with_linked_worktree();
+        std::fs::create_dir_all(repo.join(".git/hooks")).unwrap();
+
+        install_in(&wt);
+
+        for name in ["pre-commit", "commit-msg", "post-commit"] {
+            assert!(
+                repo.join(".git/hooks").join(name).is_file(),
+                "{name} must be installed in <main>/.git/hooks"
+            );
+        }
     }
 }

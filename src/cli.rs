@@ -216,6 +216,15 @@ pub enum BranchOp {
         #[arg(long)]
         push: bool,
     },
+    /// Merge a linked worktree's metadata branch (`<base>--wt-<name>`) into its base.
+    #[command(name = "merge-worktree")]
+    MergeWorktree {
+        name: String,
+        #[arg(long)]
+        commit_msg: Option<String>,
+        #[arg(long)]
+        push: bool,
+    },
     /// Mirror the latest commit into the resolved metadata branch (post-commit hook).
     #[command(name = "sync-commit")]
     SyncCommit,
@@ -1015,6 +1024,24 @@ fn run_branch(cfg: &crate::config::Config, op: BranchOp) -> Result<()> {
                 &sidecar,
                 &from,
                 &to,
+                commit_msg.as_deref(),
+                push,
+            )?;
+            println!(
+                "Merged '{from_branch}' into '{to_branch}'{}",
+                if push { " and pushed" } else { "" }
+            );
+            Ok(())
+        }
+        BranchOp::MergeWorktree {
+            name,
+            commit_msg,
+            push,
+        } => {
+            let (from_branch, to_branch) = git_sidecar::branch_merge_worktree(
+                &cfg.repo_root,
+                &sidecar,
+                &name,
                 commit_msg.as_deref(),
                 push,
             )?;

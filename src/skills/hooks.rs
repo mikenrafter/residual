@@ -147,7 +147,13 @@ fn save_state(path: &Path, state: &HookState) -> Result<()> {
 /// `git_sidecar::scratch_path`, and must never be committed.
 fn state_file_path() -> Result<PathBuf> {
     let cwd = std::env::current_dir().context("get current dir")?;
-    Ok(cwd.join(".git").join(STATE_FILE_NAME))
+    state_file_path_for(&cwd)
+}
+
+/// State file path for the checkout rooted at `repo_root`.
+fn state_file_path_for(repo_root: &Path) -> Result<PathBuf> {
+    // rg-red stub: still assumes `.git` is a directory (fails in linked worktrees)
+    Ok(repo_root.join(".git").join(STATE_FILE_NAME))
 }
 
 #[cfg(test)]
@@ -321,5 +327,45 @@ mod tests {
         std::fs::write(&state_path, "not json at all").unwrap();
         let state = load_state(&state_path).unwrap();
         assert!(state.last_fired_turn.is_empty());
+    }
+
+    // S-76 worktree-metadata-split (rg-red)
+    #[test]
+    fn state_file_path_for_linked_worktree_is_under_its_gitdir_and_usable() {
+        use crate::storage::git_sidecar::testutil::{
+            add_worktree, init_repo_with_commit, raw_git_dir,
+        };
+        let dir = tempdir().unwrap();
+        let base = dir.path().canonicalize().unwrap();
+        let repo = base.join("repo");
+        init_repo_with_commit(&repo);
+        let wt = base.join("wt");
+        add_worktree(&repo, &wt, "wt-code");
+
+        assert_eq!(
+            state_file_path_for(&repo).unwrap(),
+            repo.join(".git").join(STATE_FILE_NAME),
+            "main checkout keeps <repo>/.git/<state file>"
+        );
+
+        let path = state_file_path_for(&wt).unwrap();
+        assert!(
+            path.starts_with(raw_git_dir(&wt)),
+            "state file {} must live under the worktree gitdir {}",
+            path.display(),
+            raw_git_dir(&wt).display()
+        );
+        assert_eq!(path.file_name().unwrap(), STATE_FILE_NAME);
+
+        // End to end: state actually persists there (".git" is a file in a worktree).
+        let first = periodic_turn_at(&path, 1, "talking about a stressor").unwrap();
+        assert!(first.is_some());
+        assert!(path.is_file(), "state must be written under the gitdir");
+        assert!(
+            periodic_turn_at(&path, 2, "talking about a stressor")
+                .unwrap()
+                .is_none(),
+            "cadence state must survive between calls"
+        );
     }
 }

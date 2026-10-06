@@ -32,6 +32,9 @@ pub struct SidecarConfig {
     pub branch_mode: bool,
     /// Template resolving a code branch name to its metadata branch name.
     pub branch_pattern: String,
+    /// In a linked git worktree, route reads/writes through a per-worktree metadata branch
+    /// (`<base>--wt-<worktree>`). Independent of `branch_mode`; default true.
+    pub worktree_branch: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -76,6 +79,7 @@ impl Default for SidecarConfig {
             config_host: ConfigHost::Repo,
             branch_mode: false,
             branch_pattern: "residual/branch-{prefix}{suffix}".to_string(),
+            worktree_branch: false, // rg-red stub: contract default is true
         }
     }
 }
@@ -101,6 +105,7 @@ impl SidecarConfig {
             config_host: ConfigHost::from_str(&parsed.config_host),
             branch_mode: parsed.branch_mode,
             branch_pattern: parsed.branch_pattern,
+            worktree_branch: parsed.worktree_branch,
         })
     }
 }
@@ -767,6 +772,64 @@ pub fn branch_merge(
     Ok((from_branch, to_branch))
 }
 
+/// Absolute per-worktree git dir (`git rev-parse --absolute-git-dir`): `<repo>/.git` in the
+/// main checkout, `<main>/.git/worktrees/<name>` in a linked worktree.
+#[allow(dead_code)] // rg-red stub: wired in green
+pub fn git_dir(_repo_root: &Path) -> Result<PathBuf> {
+    // rg-red stub
+    bail!("unimplemented: git_dir")
+}
+
+/// Name of the linked worktree (basename of its gitdir under `worktrees/`), or `None` in
+/// the main checkout.
+#[allow(dead_code)] // rg-red stub: wired in green
+pub fn worktree_name(_repo_root: &Path) -> Result<Option<String>> {
+    // rg-red stub
+    bail!("unimplemented: worktree_name")
+}
+
+/// `<base>--wt-<worktree>`: the per-worktree metadata branch forked from `base`.
+#[allow(dead_code)] // rg-red stub: wired in green
+pub fn worktree_branch_name(base: &str, _worktree: &str) -> String {
+    // rg-red stub: deliberately wrong
+    base.to_string()
+}
+
+/// One per-worktree metadata branch (`<base>--wt-<worktree>`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[allow(dead_code)] // rg-red stub: wired in green
+pub struct WorktreeBranch {
+    pub branch: String,
+    pub base: String,
+    pub worktree: String,
+    /// The branch tip is an ancestor of the base tip (nothing left to merge).
+    pub merged: bool,
+}
+
+/// All local `*--wt-*` metadata branches, sorted by branch name.
+#[allow(dead_code)] // rg-red stub: wired in green
+pub fn worktree_branches(
+    _repo_root: &Path,
+    _sidecar: &SidecarConfig,
+) -> Result<Vec<WorktreeBranch>> {
+    // rg-red stub
+    bail!("unimplemented: worktree_branches")
+}
+
+/// Merge `<base>--wt-<worktree>` into its base via `merge-tree` plumbing. Returns
+/// `(from_branch, to_branch)`.
+#[allow(dead_code)] // rg-red stub: wired in green
+pub fn branch_merge_worktree(
+    _repo_root: &Path,
+    _sidecar: &SidecarConfig,
+    _worktree: &str,
+    _commit_msg: Option<&str>,
+    _push: bool,
+) -> Result<(String, String)> {
+    // rg-red stub
+    bail!("unimplemented: branch_merge_worktree")
+}
+
 /// Mirror the latest commit into the current branch's resolved metadata branch, used by
 /// the post-commit hook. Silent no-op (`Ok(None)`) whenever there's nothing to sync:
 /// sidecar disabled, no hand-edit materialized via `branch_edit` in `config_host_dir`, or
@@ -833,6 +896,64 @@ pub fn check_working_tree_policy(
         staged_paths: staged,
         policy: sidecar.working_tree_policy,
     }))
+}
+
+/// Shared git fixtures for tests in this crate that need linked worktrees.
+#[cfg(test)]
+pub(crate) mod testutil {
+    use std::path::{Path, PathBuf};
+    use std::process::Command;
+
+    pub fn git_ok(dir: &Path, args: &[&str]) -> String {
+        let out = Command::new("git")
+            .args(args)
+            .current_dir(dir)
+            .output()
+            .expect("run git");
+        assert!(
+            out.status.success(),
+            "git {args:?} failed in {}: {}",
+            dir.display(),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    }
+
+    /// `git init -b main` with identity configured and one commit (so worktrees can branch).
+    pub fn init_repo_with_commit(path: &Path) {
+        std::fs::create_dir_all(path).expect("mkdir repo");
+        git_ok(path, &["init", "-b", "main"]);
+        git_ok(path, &["config", "user.email", "test@example.com"]);
+        git_ok(path, &["config", "user.name", "Test"]);
+        std::fs::write(path.join("f"), "x").expect("write f");
+        git_ok(path, &["add", "-A"]);
+        git_ok(path, &["commit", "-m", "init"]);
+    }
+
+    /// `git worktree add <wt_path> -b <branch>` from `repo`.
+    pub fn add_worktree(repo: &Path, wt_path: &Path, branch: &str) {
+        if let Some(parent) = wt_path.parent() {
+            std::fs::create_dir_all(parent).expect("mkdir worktree parent");
+        }
+        let wt = wt_path.to_str().expect("utf8 path");
+        git_ok(repo, &["worktree", "add", wt, "-b", branch]);
+    }
+
+    /// Independent (non-residual) answer for the per-worktree git dir.
+    pub fn raw_git_dir(dir: &Path) -> PathBuf {
+        PathBuf::from(git_ok(dir, &["rev-parse", "--absolute-git-dir"]))
+            .canonicalize()
+            .expect("canonicalize gitdir")
+    }
+
+    /// Independent answer for the linked-worktree name: basename of its gitdir.
+    pub fn raw_worktree_name(wt: &Path) -> String {
+        raw_git_dir(wt)
+            .file_name()
+            .expect("gitdir basename")
+            .to_string_lossy()
+            .into_owned()
+    }
 }
 
 #[cfg(test)]
@@ -1357,5 +1478,527 @@ S-99,working-tree-only,stale,none,,A-01\n",
             "conflict must not move the feature ref"
         );
         assert_eq!(current_branch(&repo).unwrap(), "feature/x");
+    }
+
+    // ---- S-76 worktree-metadata-split (rg-red) ----
+
+    use super::testutil::{
+        add_worktree, git_ok, init_repo_with_commit, raw_git_dir, raw_worktree_name,
+    };
+
+    const WT_DIR: &str = "feat-wt";
+
+    fn wt_sidecar() -> SidecarConfig {
+        SidecarConfig {
+            enabled: true,
+            worktree_branch: true,
+            ..SidecarConfig::default()
+        }
+    }
+
+    fn plain_sidecar() -> SidecarConfig {
+        SidecarConfig {
+            enabled: true,
+            worktree_branch: false,
+            ..SidecarConfig::default()
+        }
+    }
+
+    /// Main checkout `<tmp>/repo` plus a linked worktree `<tmp>/feat-wt` on branch `wt-code`.
+    fn repo_with_worktree() -> (tempfile::TempDir, PathBuf, PathBuf) {
+        let dir = tempdir().unwrap();
+        let base = dir.path().canonicalize().unwrap();
+        let repo = base.join("repo");
+        init_repo_with_commit(&repo);
+        let wt = base.join(WT_DIR);
+        add_worktree(&repo, &wt, "wt-code");
+        (dir, repo, wt)
+    }
+
+    fn tip(repo: &Path, branch: &str) -> String {
+        rev_parse(repo, &format!("refs/heads/{branch}")).unwrap()
+    }
+
+    fn wt_branches_listed(repo: &Path) -> String {
+        git_ok(repo, &["branch", "--list", "*--wt-*"])
+    }
+
+    /// Commit `<name>` with `content` onto `branch` using only main-checkout plumbing, so
+    /// fixture setup never depends on the behaviour under test.
+    fn commit_file_to_branch(repo: &Path, branch: &str, name: &str, content: &str) {
+        let tmp = tempdir().unwrap();
+        let materialized = materialize_branch_tree(repo, branch).unwrap();
+        copy_dir_all(&materialized, tmp.path()).unwrap();
+        std::fs::write(tmp.path().join(name), content).unwrap();
+        persist_metadata_to_branch(repo, branch, tmp.path(), &format!("add {name}")).unwrap();
+    }
+
+    fn show_on_branch(repo: &Path, branch: &str, rel: &str) -> String {
+        git_ok(repo, &["show", &format!("{branch}:residual/{rel}")])
+    }
+
+    // -- A: git dir resolution --
+
+    #[test]
+    fn git_dir_in_linked_worktree_is_the_per_worktree_gitdir() {
+        let (_d, repo, wt) = repo_with_worktree();
+        let got = git_dir(&wt).unwrap().canonicalize().unwrap();
+        assert_eq!(got, raw_git_dir(&wt));
+        assert!(
+            got.starts_with(repo.join(".git/worktrees")),
+            "expected <main>/.git/worktrees/<name>, got {}",
+            got.display()
+        );
+    }
+
+    #[test]
+    fn git_dir_in_main_checkout_is_dot_git() {
+        let (_d, repo, _wt) = repo_with_worktree();
+        let got = git_dir(&repo).unwrap().canonicalize().unwrap();
+        assert_eq!(got, repo.join(".git"));
+    }
+
+    #[test]
+    fn read_sidecar_metadata_materializes_under_each_checkouts_own_git_dir() {
+        let (_d, repo, wt) = repo_with_worktree();
+        let sc = plain_sidecar();
+
+        let main_dir = read_sidecar_metadata(&repo, &sc).unwrap();
+        assert_eq!(
+            main_dir.canonicalize().unwrap(),
+            repo.join(".git/residual-sidecar-checkout"),
+            "main checkout path must stay <main>/.git/residual-sidecar-checkout"
+        );
+
+        let wt_dir = read_sidecar_metadata(&wt, &sc)
+            .expect("read must work in a linked worktree, where .git is a file");
+        assert!(wt_dir.join("stressors.csv").is_file());
+        assert!(
+            wt_dir.canonicalize().unwrap().starts_with(raw_git_dir(&wt)),
+            "materialized dir {} must live inside the worktree's gitdir {}",
+            wt_dir.display(),
+            raw_git_dir(&wt).display()
+        );
+        assert!(wt_dir.ends_with("residual-sidecar-checkout"));
+    }
+
+    #[test]
+    fn first_ever_bootstrap_can_run_from_a_linked_worktree() {
+        let (_d, repo, wt) = repo_with_worktree();
+        let sc = plain_sidecar();
+        assert!(!branch_exists(&repo, &sc.branch).unwrap());
+        read_sidecar_metadata(&wt, &sc).expect("bootstrap scratch files must follow the gitdir");
+        assert!(branch_exists(&repo, &sc.branch).unwrap());
+    }
+
+    #[test]
+    fn persist_metadata_to_branch_works_from_a_linked_worktree() {
+        let (_d, repo, wt) = repo_with_worktree();
+        let sc = plain_sidecar();
+        bootstrap_sidecar_branch(&repo, &sc.branch).unwrap();
+
+        let src = tempdir().unwrap();
+        std::fs::write(
+            src.path().join("stressors.csv"),
+            "persisted-from-worktree\n",
+        )
+        .unwrap();
+        persist_metadata_to_branch(&wt, &sc.branch, src.path(), "from worktree")
+            .expect("scratch index must live under the worktree gitdir");
+        assert!(
+            show_on_branch(&repo, &sc.branch, "stressors.csv").contains("persisted-from-worktree")
+        );
+    }
+
+    // -- B: worktree_name --
+
+    #[test]
+    fn worktree_name_is_some_in_linked_worktree_and_none_in_main_checkout() {
+        let (_d, repo, wt) = repo_with_worktree();
+        assert_eq!(worktree_name(&repo).unwrap(), None);
+        assert_eq!(worktree_name(&wt).unwrap(), Some(WT_DIR.to_string()));
+    }
+
+    #[test]
+    fn worktree_name_is_the_gitdir_basename_when_directory_names_collide() {
+        let dir = tempdir().unwrap();
+        let base = dir.path().canonicalize().unwrap();
+        let repo = base.join("repo");
+        init_repo_with_commit(&repo);
+        let first = base.join("a/same");
+        let second = base.join("b/same");
+        add_worktree(&repo, &first, "wa");
+        add_worktree(&repo, &second, "wb");
+
+        let n1 = raw_worktree_name(&first);
+        let n2 = raw_worktree_name(&second);
+        assert_ne!(n1, n2, "git must disambiguate colliding worktree dir names");
+        assert_eq!(worktree_name(&first).unwrap(), Some(n1));
+        assert_eq!(worktree_name(&second).unwrap(), Some(n2));
+    }
+
+    // -- C: worktree_branch setting --
+
+    #[test]
+    fn sidecar_config_worktree_branch_defaults_to_true() {
+        assert!(SidecarConfig::default().worktree_branch);
+        let parsed = SidecarConfig::from_toml("[storage]\ngit_sidecar_enabled = true\n").unwrap();
+        assert!(parsed.worktree_branch, "absent key must default to true");
+        let empty = SidecarConfig::from_toml("format_version = \"v4\"\n").unwrap();
+        assert!(
+            empty.worktree_branch,
+            "absent [storage] must default to true"
+        );
+    }
+
+    #[test]
+    fn sidecar_config_parses_worktree_branch_independently_of_branch_mode() {
+        let off = SidecarConfig::from_toml("[storage]\nworktree_branch = false\n").unwrap();
+        assert!(!off.worktree_branch);
+        assert!(!off.branch_mode);
+
+        let on = SidecarConfig::from_toml("[storage]\nworktree_branch = true\n").unwrap();
+        assert!(on.worktree_branch);
+
+        let mode_only = SidecarConfig::from_toml("[storage]\nbranch_mode = true\n").unwrap();
+        assert!(mode_only.branch_mode);
+        assert!(
+            mode_only.worktree_branch,
+            "branch_mode must not change the worktree_branch default"
+        );
+
+        let mode_and_off =
+            SidecarConfig::from_toml("[storage]\nbranch_mode = true\nworktree_branch = false\n")
+                .unwrap();
+        assert!(mode_and_off.branch_mode);
+        assert!(!mode_and_off.worktree_branch);
+
+        let off_and_wt =
+            SidecarConfig::from_toml("[storage]\nbranch_mode = false\nworktree_branch = true\n")
+                .unwrap();
+        assert!(!off_and_wt.branch_mode);
+        assert!(off_and_wt.worktree_branch);
+    }
+
+    // -- D: worktree_branch_name --
+
+    #[test]
+    fn worktree_branch_name_appends_wt_suffix_to_base() {
+        assert_eq!(
+            worktree_branch_name("residual/metadata", "feature-x"),
+            "residual/metadata--wt-feature-x"
+        );
+        assert_eq!(
+            worktree_branch_name("residual/branch-feature/x", "wt1"),
+            "residual/branch-feature/x--wt-wt1"
+        );
+    }
+
+    // -- E: resolution --
+
+    #[test]
+    fn resolve_for_write_in_worktree_forks_worktree_branch_from_base_tip_and_is_idempotent() {
+        let (_d, repo, wt) = repo_with_worktree();
+        let sc = wt_sidecar();
+        bootstrap_sidecar_branch(&repo, &sc.branch).unwrap();
+        let trunk_tip = tip(&repo, &sc.branch);
+        let expected = format!("residual/metadata--wt-{WT_DIR}");
+
+        assert_eq!(resolve_for_write(&wt, &sc).unwrap(), expected);
+        assert_eq!(tip(&repo, &expected), trunk_tip, "forked from base tip");
+
+        assert_eq!(resolve_for_write(&wt, &sc).unwrap(), expected);
+        assert_eq!(
+            tip(&repo, &expected),
+            trunk_tip,
+            "second call must not move the ref"
+        );
+        assert_eq!(tip(&repo, &sc.branch), trunk_tip);
+    }
+
+    #[test]
+    fn resolve_for_write_in_worktree_bootstraps_a_missing_base_before_forking() {
+        let (_d, repo, wt) = repo_with_worktree();
+        let sc = wt_sidecar();
+        assert!(!branch_exists(&repo, &sc.branch).unwrap());
+        let expected = format!("residual/metadata--wt-{WT_DIR}");
+
+        assert_eq!(resolve_for_write(&wt, &sc).unwrap(), expected);
+        assert!(branch_exists(&repo, &sc.branch).unwrap());
+        assert_eq!(tip(&repo, &expected), tip(&repo, &sc.branch));
+    }
+
+    #[test]
+    fn resolve_for_read_in_worktree_prefers_existing_worktree_branch_and_never_creates() {
+        let (_d, repo, wt) = repo_with_worktree();
+        let sc = wt_sidecar();
+        bootstrap_sidecar_branch(&repo, &sc.branch).unwrap();
+        let expected = format!("residual/metadata--wt-{WT_DIR}");
+
+        assert_eq!(resolve_for_read(&wt, &sc).unwrap(), sc.branch);
+        assert!(
+            !branch_exists(&repo, &expected).unwrap(),
+            "read must never create the worktree branch"
+        );
+
+        resolve_for_write(&wt, &sc).unwrap();
+        assert_eq!(resolve_for_read(&wt, &sc).unwrap(), expected);
+    }
+
+    #[test]
+    fn worktree_branch_false_keeps_todays_resolution_inside_a_worktree() {
+        let (_d, repo, wt) = repo_with_worktree();
+        let off = plain_sidecar();
+        bootstrap_sidecar_branch(&repo, &off.branch).unwrap();
+
+        assert_eq!(resolve_for_read(&wt, &off).unwrap(), off.branch);
+        assert_eq!(resolve_for_write(&wt, &off).unwrap(), off.branch);
+        assert_eq!(
+            wt_branches_listed(&repo),
+            "",
+            "off must create no worktree branch"
+        );
+
+        // Flipping the setting is the only difference.
+        let on = wt_sidecar();
+        assert_eq!(
+            resolve_for_write(&wt, &on).unwrap(),
+            format!("residual/metadata--wt-{WT_DIR}")
+        );
+    }
+
+    #[test]
+    fn main_checkout_resolves_like_today_even_with_worktree_branch_enabled() {
+        let (_d, repo, wt) = repo_with_worktree();
+        let sc = wt_sidecar();
+        bootstrap_sidecar_branch(&repo, &sc.branch).unwrap();
+
+        assert_eq!(resolve_for_read(&repo, &sc).unwrap(), sc.branch);
+        assert_eq!(resolve_for_write(&repo, &sc).unwrap(), sc.branch);
+        assert_eq!(
+            wt_branches_listed(&repo),
+            "",
+            "main checkout must create no worktree branch"
+        );
+
+        // The linked worktree of the same repo does split.
+        assert_eq!(
+            resolve_for_write(&wt, &sc).unwrap(),
+            format!("residual/metadata--wt-{WT_DIR}")
+        );
+    }
+
+    #[test]
+    fn worktree_branch_in_branch_mode_forks_from_the_code_branchs_metadata_branch_when_it_exists() {
+        let (_d, repo, wt) = repo_with_worktree();
+        let sc = SidecarConfig {
+            branch_mode: true,
+            ..wt_sidecar()
+        };
+        let base = branch_init(&repo, &sc, Some("wt-code")).unwrap();
+        assert_eq!(base, "residual/branch-wt-code");
+        commit_file_to_branch(&repo, &base, "marker.csv", "1\n");
+        assert_ne!(tip(&repo, &base), tip(&repo, &sc.branch));
+        let expected = format!("residual/branch-wt-code--wt-{WT_DIR}");
+
+        assert_eq!(resolve_for_write(&wt, &sc).unwrap(), expected);
+        assert_eq!(tip(&repo, &expected), tip(&repo, &base));
+        assert_eq!(resolve_for_read(&wt, &sc).unwrap(), expected);
+    }
+
+    #[test]
+    fn worktree_branch_in_branch_mode_falls_back_to_trunk_base_without_code_branch_metadata() {
+        let (_d, repo, wt) = repo_with_worktree();
+        let sc = SidecarConfig {
+            branch_mode: true,
+            ..wt_sidecar()
+        };
+        bootstrap_sidecar_branch(&repo, &sc.branch).unwrap();
+        let expected = format!("residual/metadata--wt-{WT_DIR}");
+
+        assert_eq!(
+            resolve_for_write(&wt, &sc).expect("must not bail with a `branch init` hint"),
+            expected
+        );
+        assert_eq!(tip(&repo, &expected), tip(&repo, &sc.branch));
+        assert_eq!(resolve_for_read(&wt, &sc).unwrap(), expected);
+    }
+
+    #[test]
+    fn persist_if_sidecar_in_worktree_changes_the_worktree_branch_only() {
+        let (_d, repo, wt) = repo_with_worktree();
+        let toml = "[storage]\ngit_sidecar_enabled = true\nworktree_branch = true\n";
+        for root in [&repo, &wt] {
+            std::fs::create_dir_all(root.join("residual")).unwrap();
+            std::fs::write(root.join("residual/config.toml"), toml).unwrap();
+        }
+        let cfg = crate::config::Config {
+            repo_root: wt.clone(),
+            config_path: wt.join("residual/config.toml"),
+            config_host_dir: wt.join("residual"),
+            residual_dir: wt.join("residual"),
+            ..crate::config::Config::default()
+        };
+        let sc = SidecarConfig::from_config_file(&cfg.config_path).unwrap();
+        bootstrap_sidecar_branch(&repo, &sc.branch).unwrap();
+        let trunk_tip = tip(&repo, &sc.branch);
+        let expected = format!("residual/metadata--wt-{WT_DIR}");
+
+        let dir = write_sidecar_metadata(&wt, &sc).unwrap();
+        let mut stressors = std::fs::read_to_string(dir.join("stressors.csv")).unwrap();
+        stressors.push_str("S-77,wt-only,d,n,o,A-01\n");
+        std::fs::write(dir.join("stressors.csv"), stressors).unwrap();
+        persist_if_sidecar(&cfg, &dir).unwrap();
+
+        assert_eq!(tip(&repo, &sc.branch), trunk_tip, "trunk must not move");
+        assert!(show_on_branch(&repo, &expected, "stressors.csv").contains("wt-only"));
+        assert!(!show_on_branch(&repo, &sc.branch, "stressors.csv").contains("wt-only"));
+
+        let in_wt = read_sidecar_metadata(&wt, &sc).unwrap();
+        assert!(std::fs::read_to_string(in_wt.join("stressors.csv"))
+            .unwrap()
+            .contains("wt-only"));
+        let in_main = read_sidecar_metadata(&repo, &sc).unwrap();
+        assert!(!std::fs::read_to_string(in_main.join("stressors.csv"))
+            .unwrap()
+            .contains("wt-only"));
+    }
+
+    // -- F: listing --
+
+    #[test]
+    fn worktree_branches_lists_wt_refs_with_base_worktree_and_merged_sorted_by_branch() {
+        let dir = tempdir().unwrap();
+        let repo = dir.path().join("repo");
+        init_repo_with_commit(&repo);
+        let sc = SidecarConfig {
+            branch_mode: true,
+            ..wt_sidecar()
+        };
+        bootstrap_sidecar_branch(&repo, &sc.branch).unwrap();
+        let x_base = branch_init(&repo, &sc, Some("x")).unwrap();
+        assert_eq!(x_base, "residual/branch-x");
+        let trunk_tip = tip(&repo, &sc.branch);
+
+        update_ref(&repo, "residual/metadata--wt-b", &trunk_tip, "").unwrap();
+        commit_file_to_branch(&repo, "residual/metadata--wt-b", "b.csv", "1\n");
+        update_ref(&repo, "residual/branch-x--wt-a", &tip(&repo, &x_base), "").unwrap();
+        update_ref(&repo, "residual/other", &trunk_tip, "").unwrap();
+
+        let got = worktree_branches(&repo, &sc).unwrap();
+        assert_eq!(
+            got,
+            vec![
+                WorktreeBranch {
+                    branch: "residual/branch-x--wt-a".into(),
+                    base: "residual/branch-x".into(),
+                    worktree: "a".into(),
+                    merged: true,
+                },
+                WorktreeBranch {
+                    branch: "residual/metadata--wt-b".into(),
+                    base: "residual/metadata".into(),
+                    worktree: "b".into(),
+                    merged: false,
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn worktree_branches_is_empty_when_no_worktree_branch_exists() {
+        let dir = tempdir().unwrap();
+        let repo = dir.path().join("repo");
+        init_repo_with_commit(&repo);
+        let sc = wt_sidecar();
+        bootstrap_sidecar_branch(&repo, &sc.branch).unwrap();
+        assert_eq!(worktree_branches(&repo, &sc).unwrap(), vec![]);
+    }
+
+    // -- G: merge --
+
+    #[test]
+    fn branch_merge_worktree_folds_worktree_branch_into_base_from_the_main_checkout() {
+        let (_d, repo, wt) = repo_with_worktree();
+        let sc = wt_sidecar();
+        bootstrap_sidecar_branch(&repo, &sc.branch).unwrap();
+        let wb = format!("residual/metadata--wt-{WT_DIR}");
+        update_ref(&repo, &wb, &tip(&repo, &sc.branch), "").unwrap();
+        commit_file_to_branch(&repo, &wb, "wt-only.csv", "1\n");
+        assert!(!worktree_branches(&repo, &sc).unwrap()[0].merged);
+
+        let (from, to) =
+            branch_merge_worktree(&repo, &sc, WT_DIR, Some("fold wt in"), false).unwrap();
+        assert_eq!(from, wb);
+        assert_eq!(to, sc.branch);
+        assert_eq!(show_on_branch(&repo, &sc.branch, "wt-only.csv"), "1");
+        assert_eq!(
+            git_ok(&repo, &["log", "-1", "--pretty=%s", &sc.branch]),
+            "fold wt in"
+        );
+
+        let listed = worktree_branches(&repo, &sc).unwrap();
+        assert_eq!(listed.len(), 1);
+        assert!(
+            listed[0].merged,
+            "after merge the worktree branch is merged"
+        );
+
+        assert_eq!(current_branch(&repo).unwrap(), "main");
+        assert_eq!(current_branch(&wt).unwrap(), "wt-code");
+    }
+
+    #[test]
+    fn branch_merge_worktree_merges_into_the_branch_mode_base() {
+        let (_d, repo, _wt) = repo_with_worktree();
+        let sc = SidecarConfig {
+            branch_mode: true,
+            ..wt_sidecar()
+        };
+        let base = branch_init(&repo, &sc, Some("wt-code")).unwrap();
+        let trunk_tip = tip(&repo, &sc.branch);
+        let wb = format!("{base}--wt-{WT_DIR}");
+        update_ref(&repo, &wb, &tip(&repo, &base), "").unwrap();
+        commit_file_to_branch(&repo, &wb, "wt-only.csv", "1\n");
+
+        let (from, to) = branch_merge_worktree(&repo, &sc, WT_DIR, None, false).unwrap();
+        assert_eq!(from, wb);
+        assert_eq!(to, base);
+        assert_eq!(show_on_branch(&repo, &base, "wt-only.csv"), "1");
+        assert_eq!(tip(&repo, &sc.branch), trunk_tip, "trunk must not move");
+    }
+
+    #[test]
+    fn branch_merge_worktree_errors_naming_a_missing_worktree_branch() {
+        let (_d, repo, _wt) = repo_with_worktree();
+        let sc = wt_sidecar();
+        bootstrap_sidecar_branch(&repo, &sc.branch).unwrap();
+        let err = branch_merge_worktree(&repo, &sc, "no-such-wt", None, false).unwrap_err();
+        let msg = err.to_string();
+        assert!(
+            msg.contains("no-such-wt"),
+            "error must name the worktree, got: {msg}"
+        );
+        assert!(
+            !msg.contains("unimplemented"),
+            "error must be a real missing-branch error, got: {msg}"
+        );
+    }
+
+    #[test]
+    fn branch_merge_worktree_conflict_leaves_both_branches_untouched() {
+        let (_d, repo, _wt) = repo_with_worktree();
+        let sc = wt_sidecar();
+        bootstrap_sidecar_branch(&repo, &sc.branch).unwrap();
+        let wb = format!("residual/metadata--wt-{WT_DIR}");
+        update_ref(&repo, &wb, &tip(&repo, &sc.branch), "").unwrap();
+        commit_file_to_branch(&repo, &sc.branch, "clash.csv", "trunk\n");
+        commit_file_to_branch(&repo, &wb, "clash.csv", "worktree\n");
+        let (trunk_before, wb_before) = (tip(&repo, &sc.branch), tip(&repo, &wb));
+
+        let err = branch_merge_worktree(&repo, &sc, WT_DIR, None, false).unwrap_err();
+        assert!(err.to_string().contains("conflict"), "got: {err}");
+        assert_eq!(tip(&repo, &sc.branch), trunk_before);
+        assert_eq!(tip(&repo, &wb), wb_before);
     }
 }

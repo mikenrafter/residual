@@ -242,3 +242,16 @@ fn skill_completion_tokens_are_subcommands_or_skill_names() {
         "skill completions contain tokens that are neither a subcommand nor a skill name: {ghost:?}\nSubcommands: {actual_subcommands:?}\nSkill names: {valid_skill_names:?}"
     );
 }
+
+#[test]
+fn branch_completions_cover_merge_worktree() {
+    let completions = completions_output();
+    let comp_map = completion_subcommands(&completions);
+    let Some(tokens) = comp_map.get("branch") else {
+        panic!("no completions found for `branch` parent");
+    };
+    assert!(
+        tokens.contains("merge-worktree"),
+        "fish completions for `branch` must list merge-worktree, got: {tokens:?}"
+    );
+}
