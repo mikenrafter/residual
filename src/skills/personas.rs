@@ -109,13 +109,15 @@ fn strip_stressor_ids_block(content: &str) -> String {
     let mut fences_seen = 0;
     let mut skipping = false;
     for line in content.split_inclusive('\n') {
-        let trimmed = line.trim();
+        let normalized = normalize_key_line(line.trim());
+        let trimmed = normalized.as_ref();
         if trimmed == "---" {
             fences_seen += 1;
             skipping = false;
         } else if fences_seen == 1 {
-            if trimmed.starts_with("stressor_ids:") {
-                skipping = true;
+            if let Some(rest) = trimmed.strip_prefix("stressor_ids:") {
+                // An inline list ends on its own line; a block list continues.
+                skipping = !rest.trim_start().starts_with('[');
                 continue;
             }
             if skipping && trimmed.starts_with("- ") {
@@ -171,6 +173,18 @@ pub fn list_names(residual_dir: &Path) -> Result<Vec<String>> {
     Ok(names)
 }
 
+/// Rewrite a TOML-style `key = value` front-matter line as `key: value`, so
+/// files written in either style parse the same way. Other lines pass through.
+fn normalize_key_line(trimmed: &str) -> std::borrow::Cow<'_, str> {
+    if let Some((key, value)) = trimmed.split_once('=') {
+        let key = key.trim_end();
+        if !key.is_empty() && key.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+            return std::borrow::Cow::Owned(format!("{key}: {}", value.trim_start()));
+        }
+    }
+    std::borrow::Cow::Borrowed(trimmed)
+}
+
 fn parse_persona(content: &str, name: String) -> Persona {
     let mut persona = Persona {
         name,
@@ -190,7 +204,8 @@ fn parse_persona(content: &str, name: String) -> Persona {
 
     let mut in_stressor_ids = false;
     for line in inner.lines() {
-        let trimmed = line.trim();
+        let normalized = normalize_key_line(line.trim());
+        let trimmed = normalized.as_ref();
         if let Some(rest) = trimmed.strip_prefix("role:") {
             persona.role = rest.trim().trim_matches('"').to_string();
             in_stressor_ids = false;
@@ -202,8 +217,18 @@ fn parse_persona(content: &str, name: String) -> Persona {
             in_stressor_ids = false;
         } else if instantiation::parse_line(&mut persona, trimmed) {
             in_stressor_ids = false;
-        } else if trimmed.starts_with("stressor_ids:") {
-            in_stressor_ids = true;
+        } else if let Some(rest) = trimmed.strip_prefix("stressor_ids:") {
+            match rest.trim().strip_prefix('[') {
+                Some(items) => {
+                    persona.stressor_ids = items
+                        .trim_end_matches(']')
+                        .split(',')
+                        .map(|id| id.trim().trim_matches('"').to_string())
+                        .filter(|id| !id.is_empty())
+                        .collect();
+                }
+                None => in_stressor_ids = true,
+            }
         } else if in_stressor_ids && trimmed.starts_with("- ") {
             let id = trimmed[2..].trim().trim_matches('"').to_string();
             if !id.is_empty() {
@@ -259,6 +284,28 @@ mod tests {
 
     fn cfg_for(dir: &std::path::Path) -> Config {
         Config::for_test_residual_dir(dir)
+    }
+
+    const TOML_STYLE: &str = "---\nrole = \"Software Architect\"\nconcerns = \"Ceremony without value\"\ndesires = \"Fast iteration\"\nmodel = \"claude-opus-5-5\"\nstressor_ids = [\"S-01\", \"S-02\", \"S-05\"]\n---\n\n# Architect Persona\n";
+
+    #[test]
+    fn parses_toml_style_front_matter() {
+        let p = parse_persona(TOML_STYLE, "architect".to_string());
+        assert_eq!(p.role, "Software Architect");
+        assert_eq!(p.concerns, "Ceremony without value");
+        assert_eq!(p.desires, "Fast iteration");
+        assert_eq!(p.model.as_deref(), Some("claude-opus-5-5"));
+        assert_eq!(p.stressor_ids, vec!["S-01", "S-02", "S-05"]);
+    }
+
+    #[test]
+    fn strip_removes_inline_stressor_ids_and_keeps_other_fields() {
+        let stripped = strip_stressor_ids_block(TOML_STYLE);
+        assert!(!stripped.contains("stressor_ids"), "got {stripped}");
+        let p = parse_persona(&stripped, "architect".to_string());
+        assert_eq!(p.role, "Software Architect");
+        assert_eq!(p.model.as_deref(), Some("claude-opus-5-5"));
+        assert!(stripped.contains("# Architect Persona"));
     }
 
     fn make_persona(name: &str) -> Persona {
