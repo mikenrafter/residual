@@ -1,0 +1,78 @@
+<task-notification>
+<task-id>a8a01b6b7e3385060</task-id>
+<tool-use-id>REDACTED</tool-use-id>
+<output-file>/tmp/claude-1000/-home-v0id-Documents-repos-residual-cli/1545ee19-0907-479f-95e9-7190f213be46/tasks/a8a01b6b7e3385060.output</output-file>
+<status>completed</status>
+<summary>Agent "Red tests: worktree split" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>Phase 1 is committed as `0d6a61f` (`storage-git-sidecar: S-76: red tests for worktree metadata split`). The hook accepted the `S-76` form. All 35 new tests fail at runtime on the missing behaviour, none on compile errors, and clippy still passes.
+
+**Counts**
+- Failing: 35 new tests. That is 31 in the `residual` bin unit tests, 1 in `tests/completions_coverage.rs` and 3 in `tests/s76_worktree_metadata_split.rs`.
+- Pre-existing passing: 436, with none failing. That is 378 bin unit tests, plus 4 in `a02_terminology_drift`, 5 in `completions_coverage`, 30 in `integration` and 19 in `p35_attractor_pairing`.
+- Clippy: `cargo clippy --all-targets -- --deny warnings` is clean, and `cargo fmt` was applied.
+
+**How they fail**
+- Each of `git_dir`, `worktree_name`, `worktree_branches` and `branch_merge_worktree` bails with `unimplemented: &lt;name&gt;`.
+- The `.git`-is-a-file bug fails with `Not a directory (os error 20)`.
+- Stubbed values and not-yet-changed resolution fail on assertion mismatches, such as `residual/metadata` where `residual/metadata--wt-feat-wt` is expected.
+
+**New tests by contract item**
+
+Unit tests in `/home/v0id/Documents/repos/residual-cli/src/storage/git_sidecar.rs`:
+- **A:** `git_dir_in_linked_worktree_is_the_per_worktree_gitdir`, `git_dir_in_main_checkout_is_dot_git`, `read_sidecar_metadata_materializes_under_each_checkouts_own_git_dir`, `first_ever_bootstrap_can_run_from_a_linked_worktree`, `persist_metadata_to_branch_works_from_a_linked_worktree`.
+- **B:** `worktree_name_is_some_in_linked_worktree_and_none_in_main_checkout`, `worktree_name_is_the_gitdir_basename_when_directory_names_collide`.
+- **C:** `sidecar_config_worktree_branch_defaults_to_true`, `sidecar_config_parses_worktree_branch_independently_of_branch_mode`.
+- **D:** `worktree_branch_name_appends_wt_suffix_to_base`.
+- **E:**
+  - `resolve_for_write_in_worktree_forks_worktree_branch_from_base_tip_and_is_idempotent`
+  - `resolve_for_write_in_worktree_bootstraps_a_missing_base_before_forking`
+  - `resolve_for_read_in_worktree_prefers_existing_worktree_branch_and_never_creates`
+  - `worktree_branch_false_keeps_todays_resolution_inside_a_worktree`
+  - `main_checkout_resolves_like_today_even_with_worktree_branch_enabled`
+  - `worktree_branch_in_branch_mode_forks_from_the_code_branchs_metadata_branch_when_it_exists`
+  - `worktree_branch_in_branch_mode_falls_back_to_trunk_base_without_code_branch_metadata`
+  - `persist_if_sidecar_in_worktree_changes_the_worktree_branch_only`
+- **F:** `worktree_branches_lists_wt_refs_with_base_worktree_and_merged_sorted_by_branch`, `worktree_branches_is_empty_when_no_worktree_branch_exists`.
+- **G:** `branch_merge_worktree_folds_worktree_branch_into_base_from_the_main_checkout`, `branch_merge_worktree_merges_into_the_branch_mode_base`, `branch_merge_worktree_errors_naming_a_missing_worktree_branch`, `branch_merge_worktree_conflict_leaves_both_branches_untouched`.
+
+Other unit tests:
+- **C** (`src/storage/config.rs`): `parse_sidecar_section_worktree_branch_defaults_to_true` (with and without `[storage]`) and `parse_sidecar_section_reads_worktree_branch_separately_from_branch_mode`.
+- **I** (`src/skills/hooks.rs`): `state_file_path_for_linked_worktree_is_under_its_gitdir_and_usable`.
+- **I** (`src/verification/git_hook.rs`): `hooks_dir_for_linked_worktree_is_the_shared_common_hooks_dir` and `install_from_linked_worktree_writes_hooks_to_the_shared_hooks_dir`.
+- **J** (`src/skills/context.rs`): `integrate_context_lists_unmerged_worktree_branches_with_a_merge_hint` and `worktree_section_is_omitted_when_sidecar_is_disabled_or_skill_is_not_integrate`.
+
+Integration tests:
+- **H** (`tests/s76_worktree_metadata_split.rs`): `verify_all_works_from_a_linked_worktree`, `worktree_writes_land_on_the_worktree_branch_and_merge_back_into_trunk` (full flow, including the integrate skill-data section) and `merge_worktree_for_an_unknown_name_fails_naming_it`.
+- **H** (`tests/completions_coverage.rs`): `branch_completions_cover_merge_worktree`.
+  - There is currently no `branch` entry in the fish completions at all, so the green phase must add `branch` with all of init, edit, save, merge, merge-worktree and sync-commit. The existing coverage tests then enforce completeness.
+
+**Stubs, all marked `// rg-red stub`**
+- `src/storage/git_sidecar.rs`: `git_dir`, `worktree_name` and `branch_merge_worktree` bail, and `worktree_branches` bails too. `worktree_branch_name` returns `base` unchanged. `WorktreeBranch` is the real struct. These carry `#[allow(dead_code)]` until they are wired in green.
+- `SidecarConfig.worktree_branch` has a deliberately wrong default of `false`, and is passed through `from_toml`.
+- `src/storage/config.rs`: `SidecarStorageConfig.worktree_branch` is hard-coded to `false` in `parse_sidecar_section`.
+- `src/cli.rs`: `BranchOp::MergeWorktree { name, commit_msg, push }` (`merge-worktree`) is fully wired and prints `Merged '&lt;from&gt;' into '&lt;to&gt;'`, but it calls the bailing stub.
+- `src/skills/hooks.rs`: `state_file_path_for(&amp;Path)` still uses `.git/` directly, and `state_file_path()` now calls it.
+- `src/verification/git_hook.rs`: `hooks_dir_for(&amp;Path)` still walks up looking for `.git/hooks`, and `find_git_hooks_dir()` calls it.
+- `pub(crate) mod testutil` in `git_sidecar.rs` (cfg(test) only) holds shared worktree fixtures, used by the hooks, git_hook and context tests.
+
+**Assumptions the tests make beyond your contract**
+- Writing in a worktree when the base branch does not exist yet bootstraps the base first, then forks.
+- In branch mode, a worktree whose code branch has no metadata branch uses trunk as the base and does not bail with the `residual branch init` hint.
+- `worktree_branch` must default to true even when `[storage]` is absent entirely. The current `StorageSection` derives `Default`, which gives `false`, so green must handle that.
+- An unmodified, freshly forked worktree branch reports `merged = true`, which follows from your "tip is an ancestor of base" rule.
+- Only the `integrate` skill gets the worktree section. A `naive-draft` assertion is included.
+
+The parent checkout was left untouched.</result>
+<usage><subagent_tokens>135803</subagent_tokens><tool_uses>38</tool_uses><duration_ms>432854</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>bbojrvu65</task-id>
+<tool-use-id>toolu_011SRDFXzna5AovaG8ZX81hr</tool-use-id>
+<output-file>/tmp/claude-1000/-home-v0id-Documents-repos-residual-cli/1545ee19-0907-479f-95e9-7190f213be46/tasks/bbojrvu65.output</output-file>
+<status>completed</status>
+<summary>Background command "Keepalive tick" completed (exit code 0)</summary>
+</task-notification>

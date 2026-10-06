@@ -1,0 +1,7 @@
+{
+  "tool_use_id": "toolu_012KUwxh5b4WSoqp91ZFFaga",
+  "agent_id": "a8a01b6b7e3385060",
+  "subagent_type": "sonnet-high",
+  "task_description": "Red tests: worktree split",
+  "started_at": "2026-10-06T15:33:02.98235977-06:00"
+}
