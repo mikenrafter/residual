@@ -285,6 +285,7 @@ pub fn migrate_residual_dir(residual_dir: &Path, force: bool) -> Result<MigrateR
     // --- pairings.csv — additive; create header-only file when absent ---
     crate::storage::pairings::ensure_file(residual_dir)?;
     crate::storage::pairing_dismissals::ensure_file(residual_dir)?;
+    crate::storage::provenance::ensure_file(residual_dir)?;
 
     session.commit()?;
 
@@ -293,14 +294,33 @@ pub fn migrate_residual_dir(residual_dir: &Path, force: bool) -> Result<MigrateR
 
 /// What `residual migrate provenance` prints when run without
 /// `--history-scanned`.
-#[allow(dead_code)] // rg-red stub: wired in the green phase
 pub fn provenance_guidance() -> String {
-    // rg-red stub
-    String::new()
+    "\
+residual migrate provenance backfills provenance.csv for forces that predate it.
+It records every unlisted force as approved by the operator with no recorded
+proposer, so first find the forces an agent proposed or the operator did not
+approve; the ledger alone cannot tell them apart.
+
+Operator: scan the Entire checkpoint history and session logs (`entire` CLI,
+for example `entire search`) for stressors and purposes an agent proposed, or
+that you never approved. Record each one before migrating:
+
+  residual update provenance --force <shortname> --proposed-by <mind> [--approved-by <mind>] [--persona <name>]
+
+Agent: if you are running this migration, do the scan yourself. Read the Entire
+checkpoint history and logs for this repository, find who proposed each force
+and whether the operator approved it, and record what you find with
+`residual update provenance`. Do not assume the operator approved a force you
+cannot find in the history; leave it unrecorded and tell the operator.
+
+When the scan is done, run the migration again with --history-scanned:
+
+  residual migrate provenance --history-scanned
+"
+    .to_string()
 }
 
 /// Rows added to provenance.csv by [`migrate_provenance`].
-#[allow(dead_code)] // rg-red stub: wired in the green phase
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct ProvenanceMigration {
     pub rows_added: usize,
@@ -310,10 +330,49 @@ pub struct ProvenanceMigration {
 /// (`approved_by=operator`, `proposed_by` empty, personas from the legacy
 /// persona front-matter `stressor_ids`), then drop `stressor_ids` from persona
 /// files. Existing rows are untouched; a second run changes nothing.
-#[allow(dead_code)] // rg-red stub: wired in the green phase
-pub fn migrate_provenance(_residual_dir: &Path, _force: bool) -> Result<ProvenanceMigration> {
-    // rg-red stub
-    bail!("unimplemented: migrate_provenance")
+pub fn migrate_provenance(residual_dir: &Path, force: bool) -> Result<ProvenanceMigration> {
+    if !residual_dir.is_dir() {
+        bail!("residual dir not found: {}", residual_dir.display());
+    }
+    let session = crate::storage::integrity::sessions::begin_mutation(residual_dir, force)?;
+
+    let mut rows = crate::storage::provenance::load(residual_dir)?;
+    let recorded: BTreeSet<String> = rows.iter().map(|r| r.force_id.clone()).collect();
+    let mut personas = crate::storage::personas::load_all(residual_dir)?;
+    personas.sort_by(|a, b| a.name.cmp(&b.name));
+
+    let force_ids = crate::storage::stressors::load(residual_dir)?
+        .into_iter()
+        .map(|s| s.id)
+        .chain(
+            crate::storage::purposes::load(residual_dir)?
+                .into_iter()
+                .map(|p| p.id),
+        );
+    let mut report = ProvenanceMigration::default();
+    for id in force_ids.filter(|id| !recorded.contains(id)) {
+        let linked = personas
+            .iter()
+            .filter(|p| p.stressor_ids.contains(&id))
+            .map(|p| p.name.clone())
+            .collect();
+        rows.push(crate::storage::provenance::Provenance {
+            force_id: id,
+            proposed_by: String::new(),
+            approved_by: "operator".to_string(),
+            personas: linked,
+        });
+        report.rows_added += 1;
+    }
+    if report.rows_added > 0 {
+        crate::storage::provenance::write_all(residual_dir, &rows)?;
+    } else {
+        crate::storage::provenance::ensure_file(residual_dir)?;
+    }
+    crate::storage::personas::strip_legacy_stressor_ids(residual_dir)?;
+
+    session.commit()?;
+    Ok(report)
 }
 
 #[derive(serde::Deserialize)]

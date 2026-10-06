@@ -196,6 +196,13 @@ pub fn build(cfg: &Config, skill_name: &str) -> Result<String> {
         out.push('\n');
     }
 
+    if matches!(skill_name, "stressor-walk" | "purpose-walk") {
+        let unrecorded = forces_without_proposer(&dir, &stressors, &purposes);
+        if let Some(section) = provenance_section(unrecorded) {
+            out.push_str(&section);
+        }
+    }
+
     if want_nkp {
         out.push_str("## NKP Summary\n");
         out.push_str(&format!("N={}, K={}, K/N={:.2}\n", n, k, k_per_n));
@@ -284,6 +291,38 @@ fn unpaired_attractors_section(
 
 /// Dismissed candidate pairings, plus a revisit note for any attractor whose
 /// slot-taken dismissals reach the threshold. Empty when nothing was dismissed.
+/// Stressors and purposes with no provenance row, or a row whose `proposed_by`
+/// is empty. An absent provenance.csv counts every force.
+fn forces_without_proposer(
+    dir: &std::path::Path,
+    stressors: &[crate::storage::stressors::Stressor],
+    purposes: &[crate::storage::purposes::Purpose],
+) -> usize {
+    let rows = crate::storage::provenance::load(dir).unwrap_or_default();
+    let has_proposer = |id: &str| {
+        rows.iter()
+            .any(|r| r.force_id == id && !r.proposed_by.trim().is_empty())
+    };
+    stressors.iter().filter(|s| !has_proposer(&s.id)).count()
+        + purposes.iter().filter(|p| !has_proposer(&p.id)).count()
+}
+
+/// `## Provenance` note for the walks; `None` when every force has a proposer.
+fn provenance_section(unrecorded: usize) -> Option<String> {
+    if unrecorded == 0 {
+        return None;
+    }
+    let who = if unrecorded == 1 {
+        "1 force has no recorded proposer".to_string()
+    } else {
+        format!("{unrecorded} forces have no recorded proposer")
+    };
+    Some(format!(
+        "## Provenance\n{who}. Pass `--proposed-by <mind>` (and `--approved-by`, `--persona`) when adding forces; \
+         record it later with `residual update provenance --force <shortname> --proposed-by <mind>`.\n\n"
+    ))
+}
+
 fn pairing_dismissals_section(
     attractors: &[crate::storage::attractors::Attractor],
     dismissals: &[crate::storage::pairing_dismissals::Dismissal],
@@ -1185,5 +1224,22 @@ S-01,main-only,Main ledger,,,A-01\n",
         let sec = section(&out, "## Persona instantiation");
         assert!(!sec.is_empty(), "missing section, got {out}");
         assert!(note_lines(&sec).is_empty(), "got {sec}");
+    }
+
+    #[test]
+    fn provenance_section_counts_and_is_silent_at_zero() {
+        assert_eq!(provenance_section(0), None);
+        let one = provenance_section(1).unwrap();
+        assert!(
+            one.contains("1 force has no recorded proposer"),
+            "got {one}"
+        );
+        let many = provenance_section(4).unwrap();
+        assert!(many.starts_with("## Provenance\n"), "got {many}");
+        assert!(
+            many.contains("4 forces have no recorded proposer"),
+            "got {many}"
+        );
+        assert!(many.contains("--proposed-by"), "got {many}");
     }
 }

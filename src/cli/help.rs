@@ -30,6 +30,9 @@ complete -c residual -n '__fish_seen_subcommand_from skill' -a 'purpose-walk nai
 complete -c residual -n '__fish_seen_subcommand_from skill' -l agent -a 'claude cursor copilot agnostic'
 complete -c residual -n '__fish_seen_subcommand_from skill' -l global -d 'Install user-wide'
 complete -c residual -n '__fish_seen_subcommand_from add' -a 'stressor residue purpose attractor pairing term persona iteration component meta-stressor meta-attractor meta-purpose defense-persona defense-strategy defense-progress defense-pitch'
+complete -c residual -n '__fish_seen_subcommand_from add' -l persona -d 'Persona whose perspective produced the force (repeatable)'
+complete -c residual -n '__fish_seen_subcommand_from add' -l proposed-by -d 'Mind that proposed the force'
+complete -c residual -n '__fish_seen_subcommand_from add' -l approved-by -d 'Mind that approved the force'
 complete -c residual -n '__fish_seen_subcommand_from remove' -a 'stressor purpose residue term pairing'
 complete -c residual -n '__fish_seen_subcommand_from purpose' -a 'remove'
 complete -c residual -n '__fish_seen_subcommand_from stressor' -a 'remove'
@@ -38,6 +41,8 @@ complete -c residual -n '__fish_seen_subcommand_from list' -a 'stressors residue
 complete -c residual -n '__fish_use_subcommand' -a 'walk' -d 'Record architecture walk cadence'
 complete -c residual -n '__fish_seen_subcommand_from verify' -a 'outcomes links all walk-reminder commit-msg'
 complete -c residual -n '__fish_seen_subcommand_from walk' -a 'record'
+complete -c residual -n '__fish_seen_subcommand_from migrate' -a 'provenance'
+complete -c residual -n '__fish_seen_subcommand_from migrate' -l history-scanned -d 'Confirm the Entire history scan before provenance backfill'
 complete -c residual -n '__fish_use_subcommand' -a 'hook' -d 'Agent lifecycle hooks (skill-hooks)'
 complete -c residual -n '__fish_seen_subcommand_from hook' -a 'pre-compaction post-compaction periodic-turn'
 complete -c residual -n '__fish_use_subcommand' -a 'commit' -d 'Check/suggest commit messages'
@@ -109,6 +114,10 @@ Validate or compose commit subjects using project vocabulary.
 .TP
 .B migrate [\-\-force]
 Migrate residual/ from legacy on-disk shape (naive→v3, v3→v4 coupling lift).
+.TP
+.B migrate provenance [\-\-history\-scanned]
+Backfill provenance.csv (who proposed/approved each force). Prints Entire
+history-scan guidance and writes nothing until \-\-history\-scanned is given.
 .TP
 .B hook pre-compaction / post-compaction / periodic-turn
 Agent lifecycle hooks (skill-hooks): compact pre-compaction prompt, post-compaction

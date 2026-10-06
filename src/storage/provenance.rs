@@ -1,16 +1,18 @@
+// @component: persona-records
 //! provenance.csv — who proposed and who approved each force (stressor or
 //! purpose), and which personas spoke for it. One row per force id. Empty
 //! `proposed_by` / `approved_by` means unrecorded; `personas` is a
 //! `|`-separated list of persona names and may be empty. Absent file means no
 //! provenance recorded.
 
-#![allow(dead_code)] // rg-red stub: callers are wired in the green phase
-
 use anyhow::Result;
 use std::path::Path;
 
 pub const CSV_NAME: &str = "provenance.csv";
 pub const HEADER: &str = "force_id,proposed_by,approved_by,personas";
+
+/// Separator between persona names in the `personas` column.
+const PERSONA_SEP: char = '|';
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Provenance {
@@ -20,26 +22,85 @@ pub struct Provenance {
     pub personas: Vec<String>,
 }
 
-pub fn load(_residual_dir: &Path) -> Result<Vec<Provenance>> {
-    // rg-red stub
-    anyhow::bail!("unimplemented: provenance::load")
+/// Load every row; an absent file is an empty list.
+pub fn load(residual_dir: &Path) -> Result<Vec<Provenance>> {
+    let path = residual_dir.join(CSV_NAME);
+    if !path.exists() {
+        return Ok(vec![]);
+    }
+    let mut rdr = csv::ReaderBuilder::new()
+        .has_headers(true)
+        .flexible(true)
+        .from_path(&path)?;
+    let mut out = Vec::new();
+    for rec in rdr.records() {
+        let rec = rec?;
+        out.push(Provenance {
+            force_id: rec.get(0).unwrap_or("").to_string(),
+            proposed_by: rec.get(1).unwrap_or("").to_string(),
+            approved_by: rec.get(2).unwrap_or("").to_string(),
+            personas: rec
+                .get(3)
+                .unwrap_or("")
+                .split(PERSONA_SEP)
+                .filter(|p| !p.is_empty())
+                .map(str::to_string)
+                .collect(),
+        });
+    }
+    Ok(out)
 }
 
-pub fn write_all(_residual_dir: &Path, _rows: &[Provenance]) -> Result<()> {
-    // rg-red stub
-    anyhow::bail!("unimplemented: provenance::write_all")
+pub fn write_all(residual_dir: &Path, rows: &[Provenance]) -> Result<()> {
+    let mut buf = HEADER.to_string();
+    buf.push('\n');
+    for r in rows {
+        let personas = r.personas.join(&PERSONA_SEP.to_string());
+        let mut row = Vec::new();
+        {
+            let mut wtr = csv::WriterBuilder::new()
+                .has_headers(false)
+                .from_writer(&mut row);
+            wtr.write_record([
+                r.force_id.as_str(),
+                r.proposed_by.as_str(),
+                r.approved_by.as_str(),
+                personas.as_str(),
+            ])?;
+            wtr.flush()?;
+        }
+        buf.push_str(std::str::from_utf8(&row)?);
+    }
+    std::fs::write(residual_dir.join(CSV_NAME), buf)?;
+    Ok(())
 }
 
 /// Write the header-only file when absent; existing rows are untouched.
-pub fn ensure_file(_residual_dir: &Path) -> Result<()> {
-    // rg-red stub
-    anyhow::bail!("unimplemented: provenance::ensure_file")
+pub fn ensure_file(residual_dir: &Path) -> Result<()> {
+    if residual_dir.join(CSV_NAME).exists() {
+        return Ok(());
+    }
+    write_all(residual_dir, &[])
 }
 
 /// Insert the row, or replace the existing row with the same `force_id`.
-pub fn upsert(_residual_dir: &Path, _row: Provenance) -> Result<()> {
-    // rg-red stub
-    anyhow::bail!("unimplemented: provenance::upsert")
+pub fn upsert(residual_dir: &Path, row: Provenance) -> Result<()> {
+    let mut all = load(residual_dir)?;
+    match all.iter_mut().find(|r| r.force_id == row.force_id) {
+        Some(existing) => *existing = row,
+        None => all.push(row),
+    }
+    write_all(residual_dir, &all)
+}
+
+/// Drop the row for `force_id`, if any (used when a force is removed).
+pub fn remove(residual_dir: &Path, force_id: &str) -> Result<()> {
+    let all = load(residual_dir)?;
+    if !all.iter().any(|r| r.force_id == force_id) {
+        return Ok(());
+    }
+    let kept: Vec<Provenance> = all.into_iter().filter(|r| r.force_id != force_id).collect();
+    write_all(residual_dir, &kept)
 }
 
 #[cfg(test)]
@@ -157,6 +218,25 @@ mod tests {
                 row("S-01", "claude", "operator", &["bob"]),
                 row("S-02", "codex", "operator", &[])
             ]
+        );
+    }
+
+    #[test]
+    fn remove_drops_only_the_named_row() {
+        let dir = tempdir().unwrap();
+        write_all(
+            dir.path(),
+            &[
+                row("S-01", "claude", "", &[]),
+                row("S-02", "", "operator", &[]),
+            ],
+        )
+        .unwrap();
+        remove(dir.path(), "S-01").unwrap();
+        remove(dir.path(), "S-99").unwrap();
+        assert_eq!(
+            load(dir.path()).unwrap(),
+            vec![row("S-02", "", "operator", &[])]
         );
     }
 }

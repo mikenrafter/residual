@@ -39,20 +39,10 @@ pub fn create(residual_dir: &Path, persona: Persona) -> Result<()> {
     let personas_dir = residual_dir.join("personas");
     std::fs::create_dir_all(&personas_dir)?;
     let path = personas_dir.join(format!("{}.md", persona.name));
-    let ids_list = persona
-        .stressor_ids
-        .iter()
-        .map(|id| format!("  - \"{}\"", id))
-        .collect::<Vec<_>>()
-        .join("\n");
-    let stressor_ids_str = if persona.stressor_ids.is_empty() {
-        "[]".to_string()
-    } else {
-        format!("\n{}", ids_list)
-    };
+    // Force attribution lives in provenance.csv; `stressor_ids` is never written.
     let content = format!(
-        "---\nrole: \"{}\"\nconcerns: \"{}\"\ndesires: \"{}\"\nstressor_ids: {}\n---\n",
-        persona.role, persona.concerns, persona.desires, stressor_ids_str
+        "---\nrole: \"{}\"\nconcerns: \"{}\"\ndesires: \"{}\"\n---\n",
+        persona.role, persona.concerns, persona.desires
     );
     std::fs::write(&path, content)?;
     Ok(())
@@ -79,6 +69,55 @@ pub fn update(residual_dir: &Path, name: &str, patch: PersonaPatch) -> Result<()
     // rg-red stub: model/vendor_family/standing/context patches are ignored
     // and `context` is not validated.
     create(residual_dir, persona)
+}
+
+/// Remove the legacy `stressor_ids` key (and its list items) from every
+/// persona file's front matter, leaving all other fields as written. Returns
+/// the number of files changed; files without the key are not rewritten.
+pub fn strip_legacy_stressor_ids(residual_dir: &Path) -> Result<usize> {
+    let personas_dir = residual_dir.join("personas");
+    if !personas_dir.exists() {
+        return Ok(0);
+    }
+    let mut changed = 0;
+    for entry in std::fs::read_dir(&personas_dir)? {
+        let path = entry?.path();
+        if path.extension().and_then(|e| e.to_str()) != Some("md") {
+            continue;
+        }
+        let content = std::fs::read_to_string(&path)?;
+        let stripped = strip_stressor_ids_block(&content);
+        if stripped != content {
+            std::fs::write(&path, stripped)?;
+            changed += 1;
+        }
+    }
+    Ok(changed)
+}
+
+/// Drop `stressor_ids:` and its `- item` lines from the front-matter block.
+fn strip_stressor_ids_block(content: &str) -> String {
+    let mut out = String::with_capacity(content.len());
+    let mut fences_seen = 0;
+    let mut skipping = false;
+    for line in content.split_inclusive('\n') {
+        let trimmed = line.trim();
+        if trimmed == "---" {
+            fences_seen += 1;
+            skipping = false;
+        } else if fences_seen == 1 {
+            if trimmed.starts_with("stressor_ids:") {
+                skipping = true;
+                continue;
+            }
+            if skipping && trimmed.starts_with("- ") {
+                continue;
+            }
+            skipping = false;
+        }
+        out.push_str(line);
+    }
+    out
 }
 
 pub fn load_all(residual_dir: &Path) -> Result<Vec<Persona>> {
@@ -376,5 +415,37 @@ mod tests {
         .unwrap_err();
         assert!(err.to_string().contains("isolated"), "got {err}");
         assert_eq!(std::fs::read_to_string(&path).unwrap(), before);
+    }
+
+    #[test]
+    fn strip_legacy_stressor_ids_removes_key_and_items_only() {
+        let dir = tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("personas")).unwrap();
+        let path = dir.path().join("personas/alice.md");
+        std::fs::write(
+            &path,
+            "---\nrole: \"engineer\"\nstressor_ids:\n  - \"S-01\"\n  - \"S-02\"\nconcerns: \"c\"\n---\nbody - kept\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.path().join("personas/bob.md"),
+            "---\nrole: \"r\"\nstressor_ids: []\n---\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.path().join("personas/carol.md"),
+            "---\nrole: \"r\"\n---\n",
+        )
+        .unwrap();
+        assert_eq!(strip_legacy_stressor_ids(dir.path()).unwrap(), 2);
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            "---\nrole: \"engineer\"\nconcerns: \"c\"\n---\nbody - kept\n"
+        );
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("personas/bob.md")).unwrap(),
+            "---\nrole: \"r\"\n---\n"
+        );
+        assert_eq!(strip_legacy_stressor_ids(dir.path()).unwrap(), 0);
     }
 }

@@ -57,6 +57,62 @@ pub fn resolve_force_shortname(residual_dir: &Path, shortname: &str) -> Result<S
     }
 }
 
+/// Resolve `--force` for provenance commands: an existing S-nn/P-nn id, or a
+/// stressor/purpose shortname.
+fn resolve_force_ref(residual_dir: &Path, reference: &str) -> Result<String> {
+    let is_id = stressors::load(residual_dir)?
+        .iter()
+        .any(|s| s.id == reference)
+        || purposes::load(residual_dir)?
+            .iter()
+            .any(|p| p.id == reference);
+    if is_id {
+        return Ok(reference.to_string());
+    }
+    resolve_force_shortname(residual_dir, reference)
+}
+
+/// Deduplicate `names` (first occurrence wins) and require each to be an
+/// existing persona. Errors naming the first unknown persona.
+fn unique_existing_personas(residual_dir: &Path, names: &[String]) -> Result<Vec<String>> {
+    let known = personas::list_names(residual_dir)?;
+    let mut out: Vec<String> = Vec::new();
+    for name in names {
+        if !known.contains(name) {
+            anyhow::bail!("persona '{name}' does not exist (add it with `residual add persona`)");
+        }
+        if !out.contains(name) {
+            out.push(name.clone());
+        }
+    }
+    Ok(out)
+}
+
+/// Record provenance for a freshly added force. Without `--proposed-by` the
+/// row is still written (proposer unrecorded) and a note goes to stderr.
+fn record_new_force_provenance(
+    residual_dir: &Path,
+    force_id: &str,
+    personas: Vec<String>,
+    proposed_by: Option<String>,
+    approved_by: Option<String>,
+) -> Result<()> {
+    if proposed_by.is_none() {
+        eprintln!(
+            "note: proposer not recorded for {force_id}; pass --proposed-by <mind> (or run `residual update provenance --force {force_id} --proposed-by <mind>`)"
+        );
+    }
+    provenance::upsert(
+        residual_dir,
+        provenance::Provenance {
+            force_id: force_id.to_string(),
+            proposed_by: proposed_by.unwrap_or_default(),
+            approved_by: approved_by.unwrap_or_default(),
+            personas,
+        },
+    )
+}
+
 /// Resolve an attractor's public name to its internal A-nn id.
 ///
 /// Existing ledgers and generated command files sometimes still carry an
@@ -160,6 +216,7 @@ fn init_dirs_and_files(dir: &Path) -> Result<()> {
         ("components.csv", "name,description,status,architecture_set"),
         (pairings::CSV_NAME, pairings::HEADER),
         (pairing_dismissals::CSV_NAME, pairing_dismissals::HEADER),
+        (provenance::CSV_NAME, provenance::HEADER),
     ];
     for (filename, header) in csvs {
         let path = dir.join(filename);
@@ -375,9 +432,36 @@ fn update_entry(dir: &Path, target: UpdateTarget) -> Result<()> {
             )?;
             println!("Updated persona '{}'", name);
         }
-        UpdateTarget::Provenance { .. } => {
-            // rg-red stub
-            anyhow::bail!("unimplemented: update provenance")
+        UpdateTarget::Provenance {
+            force,
+            proposed_by,
+            approved_by,
+            persona,
+        } => {
+            let force_id = resolve_force_ref(dir, &force)?;
+            let personas = if persona.is_empty() {
+                None
+            } else {
+                Some(unique_existing_personas(dir, &persona)?)
+            };
+            let mut row = provenance::load(dir)?
+                .into_iter()
+                .find(|r| r.force_id == force_id)
+                .unwrap_or_else(|| provenance::Provenance {
+                    force_id: force_id.clone(),
+                    ..Default::default()
+                });
+            if let Some(v) = proposed_by {
+                row.proposed_by = v;
+            }
+            if let Some(v) = approved_by {
+                row.approved_by = v;
+            }
+            if let Some(v) = personas {
+                row.personas = v;
+            }
+            provenance::upsert(dir, row)?;
+            println!("Updated provenance for {}", force_id);
         }
     }
     Ok(())
@@ -392,6 +476,7 @@ fn remove_entry(dir: &Path, target: RemoveTarget) -> Result<()> {
                 .filter(|r| r.force_id != force_id)
                 .collect::<Vec<_>>();
             crate::storage::format::write_residues(dir, &residues)?;
+            provenance::remove(dir, &force_id)?;
             println!("Removed stressor '{}'", shortname);
         }
         RemoveTarget::Purpose { shortname } => {
@@ -401,6 +486,7 @@ fn remove_entry(dir: &Path, target: RemoveTarget) -> Result<()> {
                 .filter(|r| r.force_id != force_id)
                 .collect::<Vec<_>>();
             crate::storage::format::write_residues(dir, &residues)?;
+            provenance::remove(dir, &force_id)?;
             println!("Removed purpose '{}'", shortname);
         }
         RemoveTarget::Residue {
@@ -439,13 +525,13 @@ fn add_entry(dir: &Path, target: AddTarget) -> Result<()> {
             outcomes,
             whole_system,
             notes,
-            // rg-red stub: provenance flags are accepted and ignored.
-            persona: _,
-            proposed_by: _,
-            approved_by: _,
+            persona,
+            proposed_by,
+            approved_by,
         } => {
             ensure_new_shortname_available(dir, &shortname)?;
             let attractor_id = resolve_attractor_shortname(dir, &attractor_shortname)?;
+            let personas = unique_existing_personas(dir, &persona)?;
             if let Some(note) = opposite_pole_note(dir, &attractor_id)? {
                 eprintln!("{note}");
             }
@@ -475,6 +561,7 @@ fn add_entry(dir: &Path, target: AddTarget) -> Result<()> {
                 let residue_id = residues::append_whole_system(dir, &id, &notes)?;
                 println!("Added whole-system-residue {}", residue_id);
             }
+            record_new_force_provenance(dir, &id, personas, proposed_by, approved_by)?;
             println!("Added stressor {}", id);
         }
         AddTarget::Residue {
@@ -537,13 +624,13 @@ fn add_entry(dir: &Path, target: AddTarget) -> Result<()> {
             naive_change,
             shortname,
             outcomes,
-            // rg-red stub: provenance flags are accepted and ignored.
-            persona: _,
-            proposed_by: _,
-            approved_by: _,
+            persona,
+            proposed_by,
+            approved_by,
         } => {
             ensure_new_shortname_available(dir, &shortname)?;
             let attractor_id = resolve_attractor_shortname(dir, &attractor_shortname)?;
+            let personas = unique_existing_personas(dir, &persona)?;
             if let Some(note) = opposite_pole_note(dir, &attractor_id)? {
                 eprintln!("{note}");
             }
@@ -560,6 +647,7 @@ fn add_entry(dir: &Path, target: AddTarget) -> Result<()> {
                     outcomes,
                 },
             )?;
+            record_new_force_provenance(dir, &id, personas, proposed_by, approved_by)?;
             println!("Added purpose {}", id);
         }
         AddTarget::Attractor {
@@ -818,12 +906,24 @@ pub fn list(cfg: &Config, target: ListTarget) -> Result<()> {
             }
         }
         ListTarget::Personas => {
-            let names = personas::list_names(&dir)?;
+            let mut names = personas::list_names(&dir)?;
+            names.sort();
             if names.is_empty() {
                 println!("No personas.");
             } else {
+                let rows = provenance::load(&dir)?;
                 for name in &names {
-                    println!("{}", name);
+                    let forces: Vec<&str> = rows
+                        .iter()
+                        .filter(|r| r.personas.contains(name))
+                        .map(|r| r.force_id.as_str())
+                        .collect();
+                    let forces = if forces.is_empty() {
+                        "none".to_string()
+                    } else {
+                        forces.join(", ")
+                    };
+                    println!("{}  forces: {}", name, forces);
                 }
             }
         }
@@ -986,14 +1086,28 @@ fn truncate_state(s: &str) -> String {
     }
 }
 
-/// Run naive → v3 migration for the project's residual/ directory.
 /// `residual migrate provenance`: without `--history-scanned`, print the scan
 /// guidance and fail without writing; with it, backfill provenance.csv.
-pub fn migrate_provenance(_cfg: &Config, _force: bool, _history_scanned: bool) -> Result<()> {
-    // rg-red stub
-    anyhow::bail!("unimplemented: migrate provenance")
+pub fn migrate_provenance(cfg: &Config, force: bool, history_scanned: bool) -> Result<()> {
+    if !history_scanned {
+        println!("{}", integrity::migration::provenance_guidance());
+        anyhow::bail!(
+            "provenance migration not run: confirm the Entire history scan with --history-scanned"
+        );
+    }
+    write_authorization::require(cfg)?;
+    let dir = metadata_dir_for_mutation(cfg)?;
+    let report = integrity::migration::migrate_provenance(&dir, force)?;
+    git_sidecar::persist_if_sidecar(cfg, &dir)?;
+    println!(
+        "Migrated provenance for {} ({} rows added)",
+        cfg.residual_dir.display(),
+        report.rows_added
+    );
+    Ok(())
 }
 
+/// Run naive → v3 migration for the project's residual/ directory.
 pub fn migrate(cfg: &Config, force: bool) -> Result<()> {
     write_authorization::require(cfg)?;
     let dir = metadata_dir_for_mutation(cfg)?;
