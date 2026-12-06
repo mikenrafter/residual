@@ -28,7 +28,7 @@ import { mountMatrixView } from "./matrix-view";
 import { mountLandscape } from "./nkp-landscape";
 import { mountLedgerPanels } from "./ledger-panels";
 import type { PendingState } from "./model";
-// @ts-ignore The browser loads D3 directly from the same ESM endpoint as slaughter.pro.
+// @ts-ignore The browser loads D3 directly from the same ESM endpoint as the hosted view.
 import * as d3 from "https://cdn.jsdelivr.net/npm/d3@7/+esm";
 
 const snapshotElement = document.getElementById("residual-snapshot");
