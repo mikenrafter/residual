@@ -499,7 +499,7 @@ describe("attractor palette", () => {
 });
 
 describe("rendered-page integration", () => {
-  test("includes the same D3 v7 ESM library used by slaughter.pro", async () => {
+  test("includes the same D3 v7 ESM library used by the hosted view", async () => {
     const [shell, main] = await Promise.all([
       Bun.file("../src/view/shell.html").text(),
       Bun.file("src/main.ts").text(),
