@@ -1,0 +1,79 @@
+{
+  "cli_version": "0.13.4",
+  "checkpoint_id": "1add663e53b4",
+  "session_id": "b4dfb91a-581d-4dcd-92e0-34c80ce4b107",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-06T13:18:04.955009967Z",
+  "branch": "view-landscape",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "web/src/main.ts",
+    "web/src/nkp-graph.test.ts"
+  ],
+  "agent": "Claude Code",
+  "model": "deepseek-flash",
+  "turn_id": "37648b200598",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 66267,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 1969408,
+    "output_tokens": 27883,
+    "api_call_count": 32
+  },
+  "session_token_usage": {
+    "input_tokens": 66267,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 1969408,
+    "output_tokens": 27883,
+    "api_call_count": 32
+  },
+  "redaction": {
+    "replacements": 100,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 99,
+      "key_context": 1,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "claude-skill-call_02_5B8cndRO2hbSp1qlBmXK2851",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "publishing-scrub"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "37648b200598",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 436,
+        "end": 437,
+        "entry_ids": [
+          "c1d78695-c990-4ca6-a80e-02cc6e5cbacd"
+        ],
+        "tool_use_id": "call_02_5B8cndRO2hbSp1qlBmXK2851"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "call_02_5B8cndRO2hbSp1qlBmXK2851"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: publishing-scrub",
+        "default_collapsed": true
+      }
+    }
+  ]
+}
