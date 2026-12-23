@@ -429,3 +429,21 @@ pub fn install_hook(hooks: &Path) -> Result<()> {
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))?;
     Ok(())
 }
+
+pub fn is_probe_branch(cfg: &crate::config::Config) -> Result<bool> {
+    let Ok(branch) = probes::git_output(&cfg.repo_root, &["symbolic-ref", "--quiet", "HEAD"])
+    else {
+        return Ok(false);
+    };
+    let prefix = super::config::probe_branch_prefix(&cfg.config_path)?;
+    if !prefix.is_empty()
+        && branch
+            .strip_prefix("refs/heads/")
+            .is_some_and(|name| name.starts_with(&prefix))
+    {
+        return Ok(true);
+    }
+    Ok(index_entries(&cfg.repo_root)?
+        .iter()
+        .any(|entry| entry.branch == branch))
+}

@@ -34,6 +34,10 @@ if [ -n "$LEAKED" ]; then
   exit 1
 fi
 
+if residual probe branch-check >/dev/null 2>&1; then
+  exit 0
+fi
+
 STAGED=$(git diff --cached --name-only | grep '^residual/')
 
 if [ -z "$STAGED" ]; then
@@ -46,6 +50,9 @@ residual verify walk-reminder --staged || exit 1
 "#;
 
     let commit_msg_body = r#"# residual commit-msg hook — lexicon/component vocabulary (warn by default)
+if residual probe branch-check >/dev/null 2>&1; then
+  exit 0
+fi
 residual verify commit-msg "$1" --staged || exit 1
 "#;
 

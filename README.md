@@ -473,3 +473,17 @@ modules stay visible. Signature labels (`path:qualified.name`) are retained.
 No other keys are accepted. Flat counter-only reports remain supported; null or
 omitted counters preserve earlier measurements. Empty evidence arrays record
 measured emptiness.
+
+Generated hooks allow experimental commits on branches recorded as probe refs,
+and on branches beginning with `probe/`. They skip residual verification and
+commit-vocabulary checks there. The staged metadata and write-authorization
+marker guards still run first. Configure a different prefix with
+`branch_prefix = "trial/"` under `[probes]` in `residual/config.toml`; an empty
+prefix disables prefix eligibility while retaining recorded-branch eligibility.
+Run `residual generate hook` after upgrading to refresh the hook blocks.
+
+A module label needs no separate glob when all its changed paths already map
+to components. This follows checkset's default module grouping (`lib/`, `src/`,
+then the first directory). Partial coverage and module-only reports retain
+unmapped-module warnings. Probe creation, import, and mapping commands print one
+confirmation identifying the successful operation; unavailable counts print `?`.

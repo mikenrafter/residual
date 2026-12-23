@@ -95,6 +95,8 @@ pub struct ProbeArgs {
 }
 #[derive(Subcommand)]
 pub enum ProbeOp {
+    #[command(hide = true)]
+    BranchCheck,
     /// Suggest specific experiments from missing or aging evidence and mapping misses.
     Suggest {
         #[arg(long, default_value_t = 2)]
@@ -320,6 +322,7 @@ pub fn map(dir: &Path, component: String, glob: String) -> Result<()> {
     validate_components(dir, &BTreeSet::from([component.clone()]))?;
     require_label(&glob, "--glob")?;
     glob_regex(&glob)?;
+    let confirmation = format!("Mapped {glob} to {component}");
     let mut mappings = path_mappings(dir)?;
     if !mappings
         .iter()
@@ -332,6 +335,7 @@ pub fn map(dir: &Path, component: String, glob: String) -> Result<()> {
         writer.serialize(m)?;
     }
     std::fs::write(dir.join("component_paths.csv"), writer.into_inner()?)?;
+    println!("{confirmation}");
     Ok(())
 }
 pub fn save(dir: &Path, args: ProbeArgs, adding: bool) -> Result<()> {
@@ -532,7 +536,11 @@ pub fn save(dir: &Path, args: ProbeArgs, adding: bool) -> Result<()> {
     } else {
         probes.push(p);
     }
-    write(dir, &probes)
+    write(dir, &probes)?;
+    if adding {
+        println!("Added probe {}", args.shortname);
+    }
+    Ok(())
 }
 fn merge_cost(old: &mut Cost, new: Cost) {
     if new.files_changed.is_some() {
@@ -595,6 +603,30 @@ fn map_observations(
     validate_components(dir, &touched)?;
     Ok((touched, unmapped))
 }
+fn module_covered_by_paths(probe: &Probe, module: &str) -> bool {
+    let Some(paths) = &probe.touched_paths else {
+        return false;
+    };
+    let members: Vec<_> = paths
+        .iter()
+        .filter(|path| {
+            let parts: Vec<_> = path.split('/').collect();
+            let name = if parts.len() > 2 && matches!(parts[0], "lib" | "src") {
+                parts[1]
+            } else if parts.len() > 1 {
+                parts[0]
+            } else {
+                "."
+            };
+            name == module
+        })
+        .collect();
+    !members.is_empty()
+        && members
+            .iter()
+            .all(|path| !probe.unmapped_paths.contains(*path))
+}
+
 pub fn import(dir: &Path, name: &str, report: &Path) -> Result<()> {
     let report: CostReport = serde_json::from_slice(&std::fs::read(report)?)?;
     let new = Cost {
@@ -634,7 +666,10 @@ pub fn import(dir: &Path, name: &str, report: &Path) -> Result<()> {
         touched.extend(modules);
         p.touched = Some(touched);
         p.unmapped_paths = unmatched_paths;
-        p.unmapped_modules = unmatched_modules;
+        p.unmapped_modules = unmatched_modules
+            .into_iter()
+            .filter(|module| !module_covered_by_paths(p, module))
+            .collect();
     }
     if let Some(signatures) = report.signatures {
         p.signatures = Some(signatures);
@@ -642,7 +677,19 @@ pub fn import(dir: &Path, name: &str, report: &Path) -> Result<()> {
     merge_cost(&mut p.cost, new);
     super::probe_git::prepare(dir, p, None, None, None, None)?;
     super::probe_git::sync(dir, p)?;
-    write(dir, &probes)
+    let files = p
+        .cost
+        .files_changed
+        .map(|n| n.to_string())
+        .unwrap_or("?".into());
+    let modules = p
+        .cost
+        .modules_touched
+        .map(|n| n.to_string())
+        .unwrap_or("?".into());
+    write(dir, &probes)?;
+    println!("Imported cost into {name}: {files} files, {modules} modules");
+    Ok(())
 }
 
 pub fn remove(dir: &Path, name: &str) -> Result<()> {
@@ -822,6 +869,9 @@ pub fn warnings(dir: &Path) -> Result<Vec<String>> {
             }
         }
         for module in &p.unmapped_modules {
+            if module_covered_by_paths(&p, module) {
+                continue;
+            }
             warnings.push(format!(
                 "probe {}: unmapped touched module {module}; use probe map with a module glob",
                 p.shortname
@@ -837,6 +887,13 @@ pub fn warnings(dir: &Path) -> Result<Vec<String>> {
     Ok(warnings)
 }
 pub fn run(cfg: &crate::config::Config, op: ProbeOp) -> Result<()> {
+    if let ProbeOp::BranchCheck = op {
+        anyhow::ensure!(
+            super::probe_git::is_probe_branch(cfg)?,
+            "current branch is not a recorded probe or configured probe-prefix branch"
+        );
+        return Ok(());
+    }
     if let ProbeOp::Suggest { max, system } = op {
         return suggest(&super::metadata_dir(cfg)?, system.as_deref(), max);
     }
@@ -862,6 +919,7 @@ pub fn run(cfg: &crate::config::Config, op: ProbeOp) -> Result<()> {
             shortname, reason, ..
         } => expire(&dir, &shortname, &reason)?,
         ProbeOp::Prune { apply, .. } => prune(&dir, apply)?,
+        ProbeOp::BranchCheck => bail!("branch checks are read-only"),
         ProbeOp::Suggest { .. } => bail!("suggestions are read-only"),
         ProbeOp::Guard { .. } => bail!("guard is dispatched before metadata loading"),
         ProbeOp::Import {
