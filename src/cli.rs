@@ -13,6 +13,8 @@ pub struct Cli {
 
 #[derive(Subcommand)]
 pub enum Command {
+    /// Capture real development encounters with stressors.
+    Evidence { #[command(subcommand)] op: crate::storage::probes::EvidenceOp },
     /// Record and compare stressor experiments against the coupling matrix.
     Probe { #[command(subcommand)] op: crate::storage::probes::ProbeOp },
     /// Initialize residual/ in the current project.
@@ -327,6 +329,7 @@ pub enum SkillCommand {
 #[derive(Subcommand)]
 pub enum AddTarget {
     /// Snapshot predicted components before running a stressor experiment.
+    #[command(visible_alias = "evidence")]
     Probe(crate::storage::probes::ProbeArgs),
     /// Add a stressor force. Process: whole-system-residue first — record outcomes.
     /// Map components via `residual add residue --shortname … --component-shortname …`.
@@ -579,6 +582,7 @@ pub enum ForceCommand {
 #[derive(Subcommand)]
 pub enum UpdateTarget {
     /// Record observed coupling and cost; preserves the prediction snapshot.
+    #[command(visible_alias = "evidence")]
     Probe(crate::storage::probes::ProbeArgs),
     /// Update a stressor force in place; also folds residues.csv couplings.
     Stressor {
@@ -901,6 +905,7 @@ pub fn run() -> Result<()> {
     let cfg = crate::config::load()?;
 
     match cli.command {
+        Command::Evidence { op } => crate::storage::probes::suggest_evidence(&cfg, op),
         Command::Probe { op } => crate::storage::probes::run(&cfg, op),
         Command::Init { force } => crate::storage::init(&cfg, force),
         Command::Add { force, target } => crate::storage::add(&cfg, target, force),

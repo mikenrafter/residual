@@ -152,3 +152,38 @@ fn designed_and_blind_runs_keep_separate_evidence() {
     assert!(!run(&dir, &["update", "probe", "--shortname", "designed", "--legibility-score", "6"]).status.success());
     assert!(!run(&dir, &["update", "probe", "--shortname", "blind", "--legibility", "clear"]).status.success());
 }
+
+// why: real development is stronger evidence than experimental attempts, even in the same system.
+// catches: ranking by insertion order or expiring a historical encounter.
+#[test]
+fn encounters_rank_first_and_signal_cross_stressor_coupling() {
+    let dir = fixture();
+    add(&dir, "blind", "pilot");
+    ok(&dir, &["add", "evidence", "--shortname", "real", "--stressor", "shift", "--system", "pilot", "--kind", "encounter", "--work-ref", "abc..def", "--development-style", "build-loop structural", "--touched-component", "cache"]);
+    ok(&dir, &["add", "stressor", "--shortname", "other", "--description", "other", "--attractor-shortname", "change", "--naive-change", "adapt"]);
+    ok(&dir, &["add", "residue", "--shortname", "other", "--component-shortname", "cache"]);
+    let comparison = ok(&dir, &["probe", "compare", "shift"]);
+    assert!(comparison.lines().nth(1).unwrap().starts_with("pilot\treal\tencounter\t"), "{comparison}");
+    let warnings = ok(&dir, &["verify", "all"]);
+    assert!(warnings.contains("possible hyperliminal coupling") && warnings.contains("other"), "{warnings}");
+    ok(&dir, &["update", "evidence", "--shortname", "real", "--superseded"]);
+    assert_eq!(rows(&dir)[1]["superseded"], true);
+}
+
+// why: force-named commits should be suggested exactly once after recording their range.
+// catches: suggestion ignores force subjects or keeps suggesting an already covered commit.
+#[test]
+fn evidence_suggest_finds_unrecorded_commits() {
+    let dir = fixture();
+    git(&dir, &["init", "-q"]);
+    git(&dir, &["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "--allow-empty", "-qm", "shift: adjust recovery"]);
+    let oid = git(&dir, &["rev-parse", "HEAD"]);
+    assert!(ok(&dir, &["evidence", "suggest"]).contains(oid.trim()));
+    ok(&dir, &["add", "evidence", "--shortname", "real", "--stressor", "shift", "--system", "pilot", "--kind", "encounter", "--work-ref", oid.trim(), "--development-style", "build-loop"]);
+    assert!(!ok(&dir, &["evidence", "suggest"]).contains(oid.trim()));
+}
+fn git(dir: &TempDir, args: &[&str]) -> String {
+    let out = Command::new("git").args(args).current_dir(dir.path()).output().unwrap();
+    assert!(out.status.success(), "{args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    String::from_utf8(out.stdout).unwrap()
+}

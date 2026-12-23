@@ -398,3 +398,22 @@ strings, and fractional values are rejected before writing. Example:
 
 The `view` and `serve` screens do not display probes yet; they need a follow-up
 against the landscape redesign.
+
+Real work that encounters a stressor uses the same evidence record:
+
+```bash
+residual add evidence --shortname outage-recovery --stressor outage --system design:split \
+  --kind encounter --work-ref BASE..HEAD --development-style "build-loop structural" \
+  --touched-component storage --verdict survives
+residual evidence suggest --range BASE..HEAD
+residual update evidence --shortname outage-recovery --superseded
+```
+
+An encounter carries a commit range, commit, or PR ref and its development style.
+Comparisons lead with encounters, then designed probes, then blind probes within
+each system. Superseded encounters remain in history. Verification calls a miss
+possible hyperliminal coupling when it touches a component mapped to another
+stressor, or one with no stressor mapping. This is a signal to examine the walk,
+not an automatic change to the matrix. Commit suggestions match stressor
+shortnames in subjects and omit commits already covered by resolvable encounter
+refs. PR URLs are retained as evidence references but cannot resolve local commits.

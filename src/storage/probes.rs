@@ -7,19 +7,23 @@ use super::{components, residues, stressors};
 
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, ValueEnum, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
-pub enum Approach { #[default] Blind, Designed }
+pub enum Approach { #[default] Blind, Designed, Encounter }
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, ValueEnum)]
 #[serde(rename_all = "lowercase")]
 pub enum Verdict { Survives, Breaks, Inconclusive }
 #[derive(Args)]
 pub struct ProbeArgs {
+    /// Commit range or PR ref for real development evidence.
+    #[arg(long)] pub work_ref: Option<String>,
+    #[arg(long)] pub development_style: Option<String>,
+    #[arg(long)] pub superseded: bool,
     #[arg(long)] pub shortname: String,
     #[arg(long)] pub stressor: Option<String>,
     #[arg(long)] pub system: Option<String>,
     /// Throwaway branch or commit ref. Record the condition before running it.
     #[arg(long)] pub git_ref: Option<String>,
     #[arg(long)] pub break_condition: Option<String>,
-    #[arg(long, value_enum)] pub approach: Option<Approach>,
+    #[arg(long, visible_alias = "kind", value_enum)] pub approach: Option<Approach>,
     /// Path or ref to the note written before a designed change.
     #[arg(long)] pub design_note: Option<String>,
     #[arg(long, value_enum)] pub verdict: Option<Verdict>,
@@ -56,6 +60,9 @@ pub struct Cost {
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Probe {
+    #[serde(default)] pub work_ref: Option<String>,
+    #[serde(default)] pub development_style: Option<String>,
+    #[serde(default)] pub superseded: bool,
     pub shortname: String, pub stressor_id: String, pub system: String,
     pub git_ref: String, pub break_condition: String,
     #[serde(default)] pub approach: Approach,
@@ -153,9 +160,10 @@ pub fn save(dir: &Path, args: ProbeArgs, adding: bool) -> Result<()> {
         anyhow::ensure!(index.is_none(), "probe '{}' already exists", args.shortname);
         let id = stressor_id(dir, args.stressor.as_deref().context("add probe requires --stressor")?)?;
         Probe {
+            work_ref: None, development_style: None, superseded: false,
             shortname: args.shortname.clone(), predicted: prediction(dir, &id)?, stressor_id: id,
             system: args.system.clone().context("add probe requires --system")?,
-            break_condition: args.break_condition.clone().context("add probe requires --break-condition before the run")?,
+            break_condition: if args.approach == Some(Approach::Encounter) { args.break_condition.clone().unwrap_or_default() } else { args.break_condition.clone().context("add probe requires --break-condition before the run")? },
             git_ref: String::new(), approach: args.approach.unwrap_or_default(), design_note: None,
             touched: None, unmapped_paths: BTreeSet::new(), cost: Cost::default(), verdict: None,
             notes: String::new(), legibility: None, legibility_score: None,
@@ -167,6 +175,13 @@ pub fn save(dir: &Path, args: ProbeArgs, adding: bool) -> Result<()> {
         p
     };
     require_label(&p.system, "--system")?;
+    if let Some(v) = args.work_ref { p.work_ref = Some(v); }
+    if let Some(v) = args.development_style { p.development_style = Some(v); }
+    if args.superseded { p.superseded = true; }
+    if p.approach == Approach::Encounter {
+        anyhow::ensure!(p.work_ref.as_ref().is_some_and(|v| !v.trim().is_empty()) && p.development_style.as_ref().is_some_and(|v| !v.trim().is_empty()), "encounter requires --work-ref and --development-style");
+        anyhow::ensure!(args.git_ref.is_none(), "encounters use --work-ref, not a throwaway --git-ref");
+    } else { anyhow::ensure!(p.work_ref.is_none() && p.development_style.is_none() && !p.superseded, "work refs, development styles and supersession apply to encounters"); }
     if let Some(v) = args.git_ref { p.git_ref = v; }
     if let Some(v) = args.break_condition { p.break_condition = v; }
     if let Some(v) = args.design_note { p.design_note = Some(v); }
@@ -231,25 +246,29 @@ pub fn list(dir: &Path, stressor: Option<&str>, system: Option<&str>, json: bool
 }
 fn names(set: &BTreeSet<String>) -> String { if set.is_empty() { "-".into() } else { set.iter().cloned().collect::<Vec<_>>().join(",") } }
 fn print_comparison(mut probes: Vec<Probe>) {
-    probes.sort_by_key(|p| (p.system.clone(), if p.approach == Approach::Designed { 0 } else { 1 }, p.shortname.clone()));
+    probes.sort_by_key(|p| (p.system.clone(), if p.superseded { 3 } else { match p.approach { Approach::Encounter => 0, Approach::Designed => 1, Approach::Blind => 2 } }, p.shortname.clone()));
     println!("system\tprobe\tapproach\thits\tmisses\tover-coupling\tunmapped-paths\tfiles_changed\tmodules_touched\tsignatures_changed\towners_crossed\ttests_broken\tverdict");
     for p in probes {
         let (hits, misses, over) = p.mapping().map(|m| (names(&m.hits), names(&m.misses), names(&m.over_coupling))).unwrap_or(("?".into(), "?".into(), "?".into()));
         let count = |v: Option<u64>| v.map(|n| n.to_string()).unwrap_or("?".into());
-        println!("{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}", p.system, p.shortname, if p.approach == Approach::Designed { "designed" } else { "blind" }, hits, misses, over, names(&p.unmapped_paths), count(p.cost.files_changed), count(p.cost.modules_touched), count(p.cost.signatures_changed), count(p.cost.owners_crossed), count(p.cost.tests_broken), p.verdict.map(|v| match v { Verdict::Survives => "survives", Verdict::Breaks => "breaks", Verdict::Inconclusive => "inconclusive" }).unwrap_or("pending"));
+        println!("{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}", p.system, p.shortname, match p.approach { Approach::Encounter => "encounter", Approach::Designed => "designed", Approach::Blind => "blind" }, hits, misses, over, names(&p.unmapped_paths), count(p.cost.files_changed), count(p.cost.modules_touched), count(p.cost.signatures_changed), count(p.cost.owners_crossed), count(p.cost.tests_broken), p.verdict.map(|v| match v { Verdict::Survives => "survives", Verdict::Breaks => "breaks", Verdict::Inconclusive => "inconclusive" }).unwrap_or("pending"));
     }
 }
 pub fn warnings(dir: &Path) -> Result<Vec<String>> {
     let mut warnings = Vec::new();
     let stressors = stressors::load(dir)?;
-    for p in load(dir)? {
-        if p.break_condition.trim().is_empty() { warnings.push(format!("probe {}: empty break condition", p.shortname)); }
-        if p.verdict.is_some() && p.git_ref.trim().is_empty() { warnings.push(format!("probe {}: verdict has no git ref", p.shortname)); }
+    let mut all = load(dir)?;
+    all.sort_by_key(|p| if p.approach == Approach::Encounter { 0 } else if p.approach == Approach::Designed { 1 } else { 2 });
+    for p in all.into_iter().filter(|p| !p.superseded) {
+        if p.approach != Approach::Encounter && p.break_condition.trim().is_empty() { warnings.push(format!("probe {}: empty break condition", p.shortname)); }
+        if p.approach != Approach::Encounter && p.verdict.is_some() && p.git_ref.trim().is_empty() { warnings.push(format!("probe {}: verdict has no git ref", p.shortname)); }
         if p.approach == Approach::Designed && p.design_note.as_ref().is_none_or(|v| v.trim().is_empty()) { warnings.push(format!("probe {}: designed approach has no design note", p.shortname)); }
         let current = prediction(dir, &p.stressor_id)?;
         if let Some(mapping) = p.mapping() {
             for component in mapping.misses.difference(&current) {
                 let name = stressors.iter().find(|s| s.id == p.stressor_id).map(|s| s.shortname.as_str()).unwrap_or(&p.stressor_id);
+                let others = residues::load(dir)?.into_iter().filter(|r| r.component_id == *component && r.is_coupled() && r.force_id != p.stressor_id).filter_map(|r| stressors.iter().find(|s| s.id == r.force_id).map(|s| s.shortname.clone())).collect::<BTreeSet<_>>();
+                warnings.push(format!("probe {}: possible hyperliminal coupling at component {} (other stressors: {})", p.shortname, component, if others.is_empty() { "none mapped".into() } else { names(&others) }));
                 warnings.push(format!("probe {} / component {} / stressor {} / system {}: unresolved mapping miss", p.shortname, component, name, p.system));
             }
         }
@@ -270,4 +289,38 @@ pub fn run(cfg: &crate::config::Config, op: ProbeOp) -> Result<()> {
     }
     session.commit()?;
     super::git_sidecar::persist_if_sidecar(cfg, &dir)
+}
+
+#[derive(Subcommand)]
+pub enum EvidenceOp {
+    /// Suggest force-named commits not yet covered by recorded encounters; never auto-records.
+    Suggest { #[arg(long)] range: Option<String> },
+}
+pub fn suggest_evidence(cfg: &crate::config::Config, op: EvidenceOp) -> Result<()> {
+    let EvidenceOp::Suggest { range } = op;
+    let dir = super::metadata_dir(cfg)?;
+    let forces = stressors::load(&dir)?;
+    let evidence = load(&dir)?;
+    let mut covered = BTreeSet::new();
+    for p in evidence.into_iter().filter(|p| p.approach == Approach::Encounter) {
+        if let Some(reference) = p.work_ref {
+            if let Ok(commits) = git_output(&cfg.repo_root, &["rev-list", &reference]) { covered.extend(commits.lines().map(str::to_owned)); }
+        }
+    }
+    let range = range.as_deref().unwrap_or("HEAD");
+    let log = git_output(&cfg.repo_root, &["log", "--format=%H%x09%s", range, "--"])?;
+    for line in log.lines() {
+        let Some((oid, subject)) = line.split_once('\t') else { continue };
+        if covered.contains(oid) { continue }
+        for stressor in &forces {
+            let pattern = regex::Regex::new(&format!(r"(^|[^a-zA-Z0-9_-]){}($|[^a-zA-Z0-9_-])", regex::escape(&stressor.shortname)))?;
+            if !stressor.shortname.is_empty() && pattern.is_match(subject) { println!("{}\t{}\t{}", oid, stressor.shortname, subject); }
+        }
+    }
+    Ok(())
+}
+fn git_output(repo: &Path, args: &[&str]) -> Result<String> {
+    let output = std::process::Command::new("git").arg("-C").arg(repo).args(args).output()?;
+    anyhow::ensure!(output.status.success(), "git {:?}: {}", args, String::from_utf8_lossy(&output.stderr));
+    Ok(String::from_utf8(output.stdout)?.trim_end().to_owned())
 }
