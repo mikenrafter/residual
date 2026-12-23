@@ -177,7 +177,17 @@ pub fn prepare(
         if let Ok(tip) = probes::git_output(
             repo,
             &["rev-parse", "--verify", &format!("{branch}^{{commit}}")],
-        ) {
+        )
+        .or_else(|_| {
+            probes::git_output(
+                repo,
+                &[
+                    "rev-parse",
+                    "--verify",
+                    &format!("refs/residual/probes/{}", p.shortname),
+                ],
+            )
+        }) {
             p.git.commit = Some(tip);
         }
     }
@@ -446,7 +456,21 @@ pub fn sync(dir: &Path, p: &Probe) -> Result<()> {
         )
         .ok()
     });
-    if let Some(commit) = tip.as_ref().or(p.git.commit.as_ref()) {
+    // A deleted branch can leave newer work in the hook-maintained pin than the CSV.
+    let retained = if p.git.branch.is_some() && tip.is_none() {
+        probes::git_output(
+            repo,
+            &[
+                "rev-parse",
+                "--verify",
+                &format!("refs/residual/probes/{}", p.shortname),
+            ],
+        )
+        .ok()
+    } else {
+        None
+    };
+    if let Some(commit) = tip.as_ref().or(retained.as_ref()).or(p.git.commit.as_ref()) {
         probes::git_output(
             repo,
             &[
