@@ -347,9 +347,9 @@ couplings predicted by `residues.csv`. Create its record before making the chang
 
 ```bash
 residual add probe --shortname outage-blind --stressor outage --system pilot \
-  --git-ref throwaway/outage --break-condition "a queued request is lost"
+  --model MODEL --effort high --git-ref throwaway/outage --break-condition "a queued request is lost"
 residual add probe --shortname outage-designed --stressor outage --system pilot \
-  --approach designed --design-note notes/outage-plan.md \
+  --model MODEL --effort high --approach designed --design-note notes/outage-plan.md \
   --git-ref throwaway/outage-designed --break-condition "a queued request is lost"
 residual update probe --shortname outage-blind --touched-component queue \
   --touched-component storage --verdict breaks --notes "lost the retry cursor"
@@ -388,7 +388,7 @@ residual probe import change-cost.json --shortname outage-blind
 
 The JSON object uses `files_changed`, `modules_touched`, `signatures_changed`,
 `owners_crossed`, and `tests_broken`. Each is an optional nonnegative integer.
-At least one counter must be present. Omitted or null counters preserve prior
+A counter-only report must contain at least one measured counter. Omitted or null counters preserve prior
 measurements; explicit zero is measured zero. Unknown keys, negative values,
 strings, and fractional values are rejected before writing. Example:
 
@@ -406,7 +406,7 @@ residual add evidence --shortname outage-recovery --stressor outage --system des
   --kind encounter --work-ref BASE..HEAD --development-style "build-loop structural" \
   --touched-component storage --verdict survives
 residual evidence suggest --range BASE..HEAD
-residual update evidence --shortname outage-recovery --superseded
+residual update evidence --shortname outage-recovery --superseded --superseded-reason "replacement work"
 ```
 
 An encounter carries a commit range, commit, or PR ref and its development style.
@@ -421,7 +421,9 @@ refs. PR URLs are retained as evidence references but cannot resolve local commi
 Probe runs require `--model MODEL --effort LABEL`; encounters may include them.
 The chosen model belongs to each run. Probe commits are retained under
 `refs/residual/probes/<shortname>` in the current repository, or `--repo PATH`.
-A resolvable `--git-ref` is required to retain a commit. Probe shortnames must be
+A resolvable `--git-ref` is required to retain a commit. Recording a verdict
+refreshes the pin to the experiment branch tip when available; explicitly updating
+`--git-ref` also refreshes it. Later note edits work after branch deletion. Probe shortnames must be
 unique across ledgers sharing that repository. Incomplete records without a
 repository or ref remain useful as drafts but have no retained commit.
 
@@ -452,10 +454,22 @@ when the experiment lives outside the ledger's repository.
 
 `residual probe suggest --system pilot --max 2` names specific stressors to try
 next. Each row prints its ranking inputs: missing evidence, expired or stale
-runs, expiry within seven days, unresolved mapping misses, component count, and
+runs, expiry or age limit within seven days, unresolved mapping misses, component count, and
 attractor. Base scores are 100 for no evidence, 90 for all expired, 80 for all
 stale or unavailable, and 70 for approaching expiry. Each unresolved component
-adds 20 and each predicted component adds 1; ties sort by stressor and system.
+adds 20, each encounter miss adds another 40, and each predicted component and
+connected attractor adds 1; ties sort by stressor and system.
 An active encounter satisfies the stressor unless it leaves unresolved misses.
 Completed purpose and stressor walks print up to two suggestions without blocking
 the walk record. A new ledger defaults suggestions to the `pilot` system.
+
+The documented checkset `change-cost` envelope is also accepted. In addition to
+the five counters, it may contain string arrays `paths`, `modules`, `signatures`,
+`owners`, and `unowned` (each may be null). Paths and module labels pass through
+the same component globs; use a module-name glob such as `ble` to map a module
+label. Both sources contribute to touched components, and unmatched paths and
+modules stay visible. Signature labels (`path:qualified.name`) are retained.
+`owners` and `unowned` are recognized metadata and are not inferred as components.
+No other keys are accepted. Flat counter-only reports remain supported; null or
+omitted counters preserve earlier measurements. Empty evidence arrays record
+measured emptiness.

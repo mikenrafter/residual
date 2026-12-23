@@ -232,10 +232,11 @@ fn init_dirs_and_files(dir: &Path) -> Result<()> {
     Ok(())
 }
 
-pub fn add(cfg: &Config, target: AddTarget, force: bool) -> Result<()> {
+pub fn add(cfg: &Config, mut target: AddTarget, force: bool) -> Result<()> {
     write_authorization::require(cfg)?;
     let dir = metadata_dir_for_mutation(cfg)?;
     let session = integrity::sessions::begin_mutation(&dir, force)?;
+    if let AddTarget::Probe(args) = &mut target { args.config_path = Some(cfg.config_path.clone()); }
     add_entry(&dir, target)?;
     session.commit()?;
     git_sidecar::persist_if_sidecar(cfg, &dir)?;
@@ -252,10 +253,11 @@ pub fn remove(cfg: &Config, target: RemoveTarget, force: bool) -> Result<()> {
     Ok(())
 }
 
-pub fn update(cfg: &Config, target: UpdateTarget, force: bool) -> Result<()> {
+pub fn update(cfg: &Config, mut target: UpdateTarget, force: bool) -> Result<()> {
     write_authorization::require(cfg)?;
     let dir = metadata_dir_for_mutation(cfg)?;
     let session = integrity::sessions::begin_mutation(&dir, force)?;
+    if let UpdateTarget::Probe(args) = &mut target { args.config_path = Some(cfg.config_path.clone()); }
     update_entry(&dir, target)?;
     session.commit()?;
     git_sidecar::persist_if_sidecar(cfg, &dir)?;
@@ -475,6 +477,8 @@ fn remove_entry(dir: &Path, target: RemoveTarget) -> Result<()> {
     match target {
         RemoveTarget::Probe { shortname } => probes::remove(dir, &shortname)?, 
         RemoveTarget::Stressor { shortname } => {
+            let id = resolve_force_shortname(dir, &shortname)?;
+            anyhow::ensure!(!probes::load(dir)?.iter().any(|p| p.stressor_id == id), "stressor '{}' has evidence; remove its probe/evidence records first", shortname);
             let force_id = stressors::remove_by_shortname(dir, &shortname)?;
             let residues = residues::load(dir)?
                 .into_iter()
