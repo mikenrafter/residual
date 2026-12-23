@@ -116,6 +116,8 @@ pub struct ProbeArgs {
 pub enum ProbeOp {
     #[command(hide = true)]
     BranchCheck,
+    /// Reattach retained evidence to a renamed branch.
+    Rename { shortname: String, new_ref: String },
     /// Suggest specific experiments from missing or aging evidence and mapping misses.
     Suggest {
         #[arg(long, default_value_t = 2)]
@@ -142,9 +144,12 @@ pub enum ProbeOp {
     Guard { state: String },
     /// Replace one observation from flat counters or a checkset JSON report.
     Import {
+        /// Flat counter object or checkset change-cost envelope file.
         json: std::path::PathBuf,
+        /// Evidence record receiving this complete observation.
         #[arg(long)]
         shortname: String,
+        /// Acknowledge a report-head mismatch or session drift.
         #[arg(long)]
         force: bool,
     },
@@ -205,6 +210,12 @@ pub struct Probe {
     #[serde(default)]
     pub signatures: Option<Vec<String>>,
     #[serde(default)]
+    pub unparsed: Vec<serde_json::Value>,
+    #[serde(default)]
+    pub unowned: Vec<String>,
+    #[serde(default)]
+    pub provenance_unchecked: bool,
+    #[serde(default)]
     pub report_base: Option<String>,
     #[serde(default)]
     pub report_head: Option<String>,
@@ -252,7 +263,7 @@ pub fn load(dir: &Path) -> Result<Vec<Probe>> {
         })
         .collect()
 }
-fn write(dir: &Path, probes: &[Probe]) -> Result<()> {
+pub(super) fn write(dir: &Path, probes: &[Probe]) -> Result<()> {
     let mut writer = csv::WriterBuilder::new()
         .has_headers(false)
         .from_writer(Vec::new());
@@ -399,6 +410,9 @@ pub fn save(dir: &Path, args: ProbeArgs, adding: bool) -> Result<()> {
             touched_paths: None,
             touched_modules: None,
             signatures: None,
+            unparsed: vec![],
+            unowned: vec![],
+            provenance_unchecked: false,
             report_base: None,
             report_head: None,
             touched: None,
@@ -603,6 +617,7 @@ struct CostReport {
     paths: Option<BTreeSet<String>>,
     modules: Option<BTreeSet<String>>,
     signatures: Option<Vec<String>>,
+    unparsed: Option<Vec<serde_json::Value>>,
     base: Option<String>,
     head: Option<String>,
     diff: Option<String>,
@@ -613,7 +628,7 @@ struct CostReport {
     #[serde(rename = "owners")]
     _owners: Option<Vec<String>>,
     #[serde(rename = "unowned")]
-    _unowned: Option<Vec<String>>,
+    unowned: Option<Vec<String>>,
 }
 fn map_observations(
     dir: &Path,
@@ -697,6 +712,20 @@ pub fn import(dir: &Path, name: &str, report: &Path, force: bool) -> Result<()> 
         "report diff must be merge-base"
     );
     if let Some(head) = &report.head {
+        let encounter_head = p.work_ref.as_deref().and_then(|reference| {
+            git_output(
+                dir,
+                &[
+                    "rev-parse",
+                    "--verify",
+                    &format!(
+                        "{}^{{commit}}",
+                        reference.rsplit("..").next().unwrap_or(reference)
+                    ),
+                ],
+            )
+            .ok()
+        });
         let tip = p
             .git
             .repo
@@ -709,11 +738,15 @@ pub fn import(dir: &Path, name: &str, report: &Path, force: bool) -> Result<()> 
                 )
                 .ok()
             });
-        anyhow::ensure!(force || p.git.commit.as_ref() == Some(head) || tip.as_ref() == Some(head),
+        anyhow::ensure!(force || p.git.commit.as_ref() == Some(head) || tip.as_ref() == Some(head) || (p.approach == Approach::Encounter && encounter_head.as_ref() == Some(head)),
             "report head {head} does not match evidence {} recorded commit or branch tip; use --force to acknowledge this mismatch",
             p.shortname);
     }
     // An import represents one observation; missing measurements stay absent.
+    p.provenance_unchecked =
+        report.head.is_none() && (report._schema.is_some() || report.paths.is_some());
+    p.unparsed = report.unparsed.unwrap_or_default();
+    p.unowned = report.unowned.unwrap_or_default();
     p.cost = new;
     p.report_base = report.base;
     p.report_head = report.head;
@@ -847,14 +880,36 @@ fn print_comparison(mut probes: Vec<Probe>) {
                 })
                 .unwrap_or("pending"),
             super::probe_git::state(&p).unwrap_or("unknown"),
-            super::probe_git::freshness(&p)
-                .reasons
-                .iter()
-                .map(|r| format!("{}: {}", r.kind, r.reason))
-                .collect::<Vec<_>>()
-                .join("; ")
+            evidence_notes(&p).join("; ")
         );
     }
+}
+fn evidence_notes(p: &Probe) -> Vec<String> {
+    let mut notes: Vec<_> = super::probe_git::freshness(p)
+        .reasons
+        .iter()
+        .map(|r| format!("{}: {}", r.kind, r.reason))
+        .collect();
+    if !p.unparsed.is_empty() {
+        notes.push(format!(
+            "signatures incomplete: {}",
+            serde_json::to_string(&p.unparsed).unwrap_or_default()
+        ));
+    }
+    if p.provenance_unchecked {
+        notes.push("provenance was not checked: report has no head".into());
+    }
+    if !p.unowned.is_empty() {
+        notes.push(format!(
+            "owners {} ({} files unowned)",
+            p.cost
+                .owners_crossed
+                .map(|n| n.to_string())
+                .unwrap_or("?".into()),
+            p.unowned.len()
+        ));
+    }
+    notes
 }
 pub fn warnings(dir: &Path) -> Result<Vec<String>> {
     let mut warnings = Vec::new();
@@ -875,6 +930,14 @@ pub fn warnings(dir: &Path) -> Result<Vec<String>> {
         } else {
             "probe"
         };
+        for note in evidence_notes(&p) {
+            if note.starts_with("signatures incomplete")
+                || note.starts_with("provenance")
+                || note.starts_with("owners ")
+            {
+                warnings.push(format!("{kind} {}: {note}", p.shortname));
+            }
+        }
         let freshness = super::probe_git::freshness(&p);
         for reason in freshness.reasons {
             let state = if freshness.state == reason.kind {
@@ -995,6 +1058,29 @@ pub fn run(cfg: &crate::config::Config, op: ProbeOp) -> Result<()> {
             shortname, reason, ..
         } => expire(&dir, &shortname, &reason)?,
         ProbeOp::Prune { apply, force } => prune(&dir, apply, force)?,
+        ProbeOp::Rename { shortname, new_ref } => {
+            let mut records = load(&dir)?;
+            let p = records
+                .iter_mut()
+                .find(|p| p.shortname == shortname)
+                .context("evidence not found")?;
+            anyhow::ensure!(
+                p.approach != Approach::Encounter,
+                "encounters have no probe branch"
+            );
+            let repo = p.git.repo.as_ref().context("probe has no repository")?;
+            let branch = git_output(repo, &["rev-parse", "--symbolic-full-name", &new_ref])?;
+            anyhow::ensure!(
+                branch.starts_with("refs/heads/"),
+                "new-ref must name a branch"
+            );
+            p.git_ref = branch.clone();
+            p.git.branch = Some(branch);
+            p.git.commit = None;
+            super::probe_git::prepare(&dir, p, None, None, None, Some(&cfg.config_path))?;
+            super::probe_git::sync(&dir, p)?;
+            write(&dir, &records)?;
+        }
         ProbeOp::BranchCheck => bail!("branch checks are read-only"),
         ProbeOp::Suggest { .. } => bail!("suggestions are read-only"),
         ProbeOp::Guard { .. } => bail!("guard is dispatched before metadata loading"),
@@ -1125,11 +1211,9 @@ fn prune(dir: &Path, apply: bool, force: bool) -> Result<()> {
             continue;
         }
         let misses = unresolved_misses(dir, p)?;
-        println!(
-            "{} {}",
-            if apply { "Prune" } else { "Would prune" },
-            p.shortname
-        );
+        if !apply {
+            println!("Would prune {}", p.shortname);
+        }
         if !misses.is_empty() {
             println!(
                 "  unresolved mapping misses: {}; possible hyperliminal coupling: {}",

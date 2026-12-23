@@ -27,6 +27,7 @@ pub enum Command {
     ///
     /// Process: idempotent bootstrap — create residual/ CSVs and v4 config
     /// without overwriting existing data. Add attractors before forces.
+    #[command(display_order = 0)]
     Init {
         /// Overwrite session snapshot when residual files drifted outside this tool.
         #[arg(long)]
