@@ -509,6 +509,12 @@ struct IndexLock {
 }
 impl IndexLock {
     fn acquire(repo: &Path) -> Result<Self> {
+        Self::acquire_for(repo, std::time::Duration::ZERO)
+    }
+    fn wait(repo: &Path) -> Result<Self> {
+        Self::acquire_for(repo, std::time::Duration::from_secs(5))
+    }
+    fn acquire_for(repo: &Path, timeout: std::time::Duration) -> Result<Self> {
         let path = common(repo)?.join("residual-probes-index.lock");
         let file = std::fs::OpenOptions::new()
             .read(true)
@@ -516,7 +522,15 @@ impl IndexLock {
             .create(true)
             .truncate(false)
             .open(&path)?;
-        file.try_lock().with_context(|| {
+        let start = std::time::Instant::now();
+        let acquired = loop {
+            match file.try_lock() {
+                Ok(()) => break Ok(()),
+                Err(error) if start.elapsed() >= timeout => break Err(error),
+                Err(_) => std::thread::sleep(std::time::Duration::from_millis(10)),
+            }
+        };
+        acquired.with_context(|| {
             format!(
                 "probe index busy at {}; retry after the other mutation completes",
                 path.display()
@@ -533,7 +547,7 @@ pub fn sync(dir: &Path, p: &Probe) -> Result<()> {
     let Some(repo) = &p.git.repo else {
         return Ok(());
     };
-    let _lock = IndexLock::acquire(repo)?;
+    let _lock = IndexLock::wait(repo)?;
     let mut entries = index_entries(repo)?;
     let source = p
         .git
@@ -648,9 +662,53 @@ pub fn guard(transaction_state: &str) -> Result<()> {
     match guard_transaction(transaction_state) {
         Ok(true) => std::process::exit(3),
         Ok(false) => {}
-        Err(error) => eprintln!("residual: probe hook unavailable: {error}; allowing transaction"),
+        Err(error) => {
+            if first_hook_error() {
+                eprintln!("residual: probe hook unavailable: {error}; allowing transaction");
+            }
+        }
     }
     Ok(())
+}
+// A Git command may invoke several hook processes. Keep their error marker
+// separate from the index lock so reporting works during index contention too.
+fn first_hook_error() -> bool {
+    let Some(operation) = std::env::var("RESIDUAL_PROBE_OPERATION")
+        .ok()
+        .and_then(|id| id.parse::<u32>().ok())
+    else {
+        return true;
+    };
+    let Ok(repo) =
+        std::env::current_dir().and_then(|path| common(&path).map_err(std::io::Error::other))
+    else {
+        return true;
+    };
+    let directory = repo.join("residual-hook-errors");
+    if std::fs::create_dir_all(&directory).is_err() {
+        return true;
+    }
+    if let Ok(entries) = std::fs::read_dir(&directory) {
+        for entry in entries.flatten() {
+            if entry
+                .metadata()
+                .and_then(|m| m.modified())
+                .ok()
+                .and_then(|time| time.elapsed().ok())
+                .is_some_and(|age| age.as_secs() > 60)
+            {
+                let _ = std::fs::remove_file(entry.path());
+            }
+        }
+    }
+    match std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(directory.join(operation.to_string()))
+    {
+        Ok(_) => true,
+        Err(error) => error.kind() != std::io::ErrorKind::AlreadyExists,
+    }
 }
 fn live(e: &IndexEntry) -> bool {
     !e.retired
@@ -742,7 +800,12 @@ fn guard_transaction(transaction_state: &str) -> Result<bool> {
         .filter(|v: &Vec<&str>| v.len() == 3)
         .collect();
     let block = block_policy(&repo);
-    let _lock = match IndexLock::acquire(&repo) {
+    let acquisition = if transaction_state == "committed" {
+        IndexLock::wait(&repo)
+    } else {
+        IndexLock::acquire(&repo)
+    };
+    let _lock = match acquisition {
         Ok(lock) => lock,
         Err(error) => {
             // The index is atomically replaced, so a read-only snapshot is safe under contention.
@@ -865,7 +928,9 @@ fn guard_transaction(transaction_state: &str) -> Result<bool> {
             {
                 // Git supplied the expected previous tip: this is a rewrite of the
                 // same recorded ref, not adoption of a ref after absence.
-                let commit = if retained_commit(&repo, &e.shortname).as_deref() == Some(fields[0]) {
+                let commit = if zero(fields[0])
+                    || retained_commit(&repo, &e.shortname).as_deref() == Some(fields[0])
+                {
                     Some(fields[1].to_owned())
                 } else {
                     safe_tip(&repo, &e.shortname, Some(fields[1].into()))

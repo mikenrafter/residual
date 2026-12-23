@@ -485,6 +485,10 @@ evidence. Git's ordinary `branch -m` emits a delete-only transaction, so the
 hook cannot distinguish that operation from deletion and blocks it. An explicit
 manual alternative is `git -c residual.probes.blockDelete=false branch -m OLD NEW`
 followed by `residual probe rename PROBE NEW`.
+The CLI rename preserves the branch tip and checked-out HEADs, but does not
+carry the source reflog or upstream tracking configuration to the new name.
+`RESIDUAL_PROBE_RENAME` is internal to the CLI's child Git transaction; do not
+set it manually, as doing so bypasses the matching branch-delete protection.
 
 The hook reconnects a live detached probe when its original name is recreated
 at the pin, or when a newly created branch under the configured probe prefix

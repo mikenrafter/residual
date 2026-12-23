@@ -1136,13 +1136,14 @@ pub fn run(cfg: &crate::config::Config, op: ProbeOp) -> Result<()> {
                     &tip,
                 )?;
             }
-            println!("Reattached probe {shortname} to {branch}");
+            let confirmation = format!("Reattached probe {shortname} to {branch}");
             p.git_ref = branch.clone();
             p.git.branch = Some(branch);
             p.git.commit = None;
             super::probe_git::prepare(&dir, p, None, None, None, Some(&cfg.config_path))?;
             super::probe_git::sync(&dir, p)?;
             write(&dir, &records)?;
+            println!("{confirmation}");
         }
         ProbeOp::BranchCheck => bail!("branch checks are read-only"),
         ProbeOp::Suggest { .. } => bail!("suggestions are read-only"),
@@ -1448,6 +1449,26 @@ fn move_probe_branch(repo: &Path, old: &str, new: &str, tip: &str) -> Result<()>
             if let Some(path) = path {
                 heads.push(path);
             }
+        }
+    }
+    for record in worktrees.split("\0\0") {
+        let Some(path) = record
+            .split('\0')
+            .find_map(|field| field.strip_prefix("worktree "))
+        else {
+            continue;
+        };
+        for state in ["rebase-merge/head-name", "rebase-apply/head-name"] {
+            let location = git_output(
+                Path::new(path),
+                &["rev-parse", "--path-format=absolute", "--git-path", state],
+            )?;
+            anyhow::ensure!(
+                std::fs::read_to_string(location)
+                    .ok()
+                    .is_none_or(|name| name.trim() != old),
+                "cannot rename {old} during a rebase; finish or abort the rebase first"
+            );
         }
     }
     let mut child = Command::new("git")
