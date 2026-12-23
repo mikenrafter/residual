@@ -52,11 +52,18 @@ fn common(repo: &Path) -> Result<PathBuf> {
 }
 fn ledger_identity(dir: &Path) -> Result<String> {
     let dir = dir.canonicalize()?;
+    let Ok(repository) = common(&dir) else {
+        return Ok(format!("directory:{}", dir.display()));
+    };
     if dir.ends_with("residual-sidecar-checkout") {
-        return Ok("sidecar".into());
+        return Ok(format!("{}::sidecar", repository.display()));
     }
     let root = probes::git_output(&dir, &["rev-parse", "--show-toplevel"])?;
-    Ok(format!("inline:{}", dir.strip_prefix(root)?.display()))
+    Ok(format!(
+        "{}::inline:{}",
+        repository.display(),
+        dir.strip_prefix(root)?.display()
+    ))
 }
 fn owns_entry(entry: &IndexEntry, source: &str) -> bool {
     entry.source == source
