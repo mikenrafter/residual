@@ -675,8 +675,24 @@ fn evidence_suggest_finds_unrecorded_commits() {
             "shift: adjust recovery",
         ],
     );
+    let shortname_oid = git(&dir, &["rev-parse", "HEAD"]);
+    git(
+        &dir,
+        &[
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "commit",
+            "--allow-empty",
+            "-qm",
+            "api: S-01: repair state",
+        ],
+    );
     let oid = git(&dir, &["rev-parse", "HEAD"]);
-    assert!(ok(&dir, &["evidence", "suggest"]).contains(oid.trim()));
+    let suggestions = ok(&dir, &["evidence", "suggest"]);
+    assert!(suggestions.contains(shortname_oid.trim()));
+    assert!(suggestions.contains(oid.trim()), "{suggestions}");
     ok(
         &dir,
         &[
@@ -696,7 +712,9 @@ fn evidence_suggest_finds_unrecorded_commits() {
             "build-loop",
         ],
     );
-    assert!(!ok(&dir, &["evidence", "suggest"]).contains(oid.trim()));
+    let remaining = ok(&dir, &["evidence", "suggest"]);
+    assert!(!remaining.contains(oid.trim()));
+    assert!(remaining.contains(shortname_oid.trim()));
 }
 fn git(dir: &TempDir, args: &[&str]) -> String {
     let out = Command::new("git")
