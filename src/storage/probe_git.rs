@@ -828,11 +828,12 @@ fn guard_transaction(transaction_state: &str) -> Result<bool> {
                 return Ok(false);
             }
             let recoveries: Vec<_> = index_entries(&repo).unwrap_or_default().iter()
-                .filter(|e| live(e) && events.iter().any(|v| v[2] == e.branch))
+                .filter(|e| live(e) && events.iter().any(|v| v[2] == e.branch && !zero(v[1])))
                 .map(|e| format!("pin was not updated for {}; recover with residual probe rename {} {} --force", e.shortname, e.shortname, e.branch.strip_prefix("refs/heads/").unwrap_or(&e.branch)))
                 .collect();
             if !recoveries.is_empty() {
-                return Err(error).context(recoveries.join("; "));
+                let recovery = format!("{error}; {}", recoveries.join("; "));
+                return Err(error).context(recovery);
             }
             return Err(error);
         }

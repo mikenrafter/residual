@@ -1464,13 +1464,12 @@ fn move_probe_branch(repo: &Path, old: &str, new: &str, tip: &str) -> Result<()>
         else {
             continue;
         };
+        let Some(admin) = probe_worktree_admin(repo, path) else {
+            eprintln!("residual: worktree {path} is unavailable; restore it and check for an unfinished rebase before continuing work");
+            continue;
+        };
         for state in ["rebase-merge/head-name", "rebase-apply/head-name"] {
-            let Ok(location) = git_output(
-                Path::new(path),
-                &["rev-parse", "--path-format=absolute", "--git-path", state],
-            ) else {
-                continue;
-            };
+            let location = admin.join(state);
             anyhow::ensure!(
                 std::fs::read_to_string(location)
                     .ok()
@@ -1501,16 +1500,49 @@ fn move_probe_branch(repo: &Path, old: &str, new: &str, tip: &str) -> Result<()>
         String::from_utf8_lossy(&output.stderr)
     );
     for path in heads {
-        if !Path::new(path).is_dir()
-            || git_output(Path::new(path), &["rev-parse", "--git-dir"]).is_err()
-        {
+        let Some(admin) = probe_worktree_admin(repo, path) else {
+            eprintln!("residual: branch moved to {new}, but HEAD for unavailable worktree {path} was not updated; restore it and run git symbolic-ref HEAD {new} there");
             continue;
-        }
-        git_output(Path::new(path), &["symbolic-ref", "HEAD", new]).with_context(|| {
+        };
+        git_output(
+            repo,
+            &[
+                "--git-dir",
+                &admin.to_string_lossy(),
+                "symbolic-ref",
+                "HEAD",
+                new,
+            ],
+        )
+        .with_context(|| {
             format!(
                 "branch moved to {new}; restore HEAD in {path} with git symbolic-ref HEAD {new}"
             )
         })?;
     }
     Ok(())
+}
+
+/// Registered worktree metadata survives temporary loss of its checkout directory.
+fn probe_worktree_admin(repo: &Path, path: &str) -> Option<std::path::PathBuf> {
+    let common = git_output(
+        repo,
+        &["rev-parse", "--path-format=absolute", "--git-common-dir"],
+    )
+    .ok()?;
+    if let Ok(entries) = std::fs::read_dir(Path::new(&common).join("worktrees")) {
+        for entry in entries.flatten() {
+            if std::fs::read_to_string(entry.path().join("gitdir"))
+                .ok()
+                .is_some_and(|backlink| {
+                    Path::new(backlink.trim()).parent() == Some(Path::new(path))
+                })
+            {
+                return Some(entry.path());
+            }
+        }
+    }
+    git_output(Path::new(path), &["rev-parse", "--absolute-git-dir"])
+        .ok()
+        .map(Into::into)
 }
