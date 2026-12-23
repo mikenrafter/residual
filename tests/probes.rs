@@ -269,7 +269,7 @@ fn import_costs_atomically() {
     );
     assert_eq!(
         rows(&dir)[0]["cost"],
-        serde_json::json!({"files_changed":4,"modules_touched":3,"signatures_changed":2,"owners_crossed":1,"tests_broken":0})
+        serde_json::json!({"files_changed":4,"modules_touched":null,"signatures_changed":null,"owners_crossed":null,"tests_broken":null})
     );
     assert_eq!(
         rows(&dir)[0]["touched"],
@@ -1178,6 +1178,9 @@ fn suggestions_rank_unprobed_expired_stale_and_skip_encounters() {
             "PR#2",
             "--development-style",
             "build-loop",
+            "--observed-empty",
+            "--verdict",
+            "survives",
         ],
     );
     let suggestions = ok(

@@ -185,6 +185,10 @@ pub struct Probe {
     pub touched_modules: Option<BTreeSet<String>>,
     #[serde(default)]
     pub signatures: Option<Vec<String>>,
+    #[serde(default)]
+    pub report_base: Option<String>,
+    #[serde(default)]
+    pub report_head: Option<String>,
     pub cost: Cost,
     pub verdict: Option<Verdict>,
     pub notes: String,
@@ -376,6 +380,8 @@ pub fn save(dir: &Path, args: ProbeArgs, adding: bool) -> Result<()> {
             touched_paths: None,
             touched_modules: None,
             signatures: None,
+            report_base: None,
+            report_head: None,
             touched: None,
             unmapped_paths: BTreeSet::new(),
             cost: Cost::default(),
@@ -570,6 +576,13 @@ struct CostReport {
     paths: Option<BTreeSet<String>>,
     modules: Option<BTreeSet<String>>,
     signatures: Option<Vec<String>>,
+    base: Option<String>,
+    head: Option<String>,
+    diff: Option<String>,
+    #[serde(rename = "schema")]
+    _schema: Option<serde_json::Value>,
+    #[serde(rename = "repo")]
+    _repo: Option<String>,
     #[serde(rename = "owners")]
     _owners: Option<Vec<String>>,
     #[serde(rename = "unowned")]
@@ -627,7 +640,7 @@ fn module_covered_by_paths(probe: &Probe, module: &str) -> bool {
             .all(|path| !probe.unmapped_paths.contains(*path))
 }
 
-pub fn import(dir: &Path, name: &str, report: &Path) -> Result<()> {
+pub fn import(dir: &Path, name: &str, report: &Path, force: bool) -> Result<()> {
     let report: CostReport = serde_json::from_slice(&std::fs::read(report)?)?;
     let new = Cost {
         files_changed: report.files_changed,
@@ -652,13 +665,26 @@ pub fn import(dir: &Path, name: &str, report: &Path) -> Result<()> {
         .iter_mut()
         .find(|p| p.shortname == name)
         .context("probe not found; use list probes")?;
-    if report.paths.is_some() || report.modules.is_some() {
-        if let Some(paths) = report.paths {
-            p.touched_paths = Some(paths);
-        }
-        if let Some(modules) = report.modules {
-            p.touched_modules = Some(modules);
-        }
+    anyhow::ensure!(report.diff.as_deref().is_none_or(|v| v == "merge-base"),
+        "report diff must be merge-base");
+    if let Some(head) = &report.head {
+        let tip = p.git.repo.as_ref().zip(p.git.branch.as_ref()).and_then(|(repo, branch)|
+            git_output(repo, &["rev-parse", "--verify", &format!("{branch}^{{commit}}")]).ok());
+        anyhow::ensure!(force || p.git.commit.as_ref() == Some(head) || tip.as_ref() == Some(head),
+            "report head {head} does not match evidence {} recorded commit or branch tip; use --force to acknowledge this mismatch",
+            p.shortname);
+    }
+    // An import represents one observation; missing measurements stay absent.
+    p.cost = new;
+    p.report_base = report.base;
+    p.report_head = report.head;
+    p.touched_paths = report.paths;
+    p.touched_modules = report.modules;
+    p.signatures = report.signatures;
+    p.touched = None;
+    p.unmapped_paths.clear();
+    p.unmapped_modules.clear();
+    if p.touched_paths.is_some() || p.touched_modules.is_some() {
         let (mut touched, unmatched_paths) =
             map_observations(dir, p.touched_paths.as_ref().unwrap_or(&BTreeSet::new()))?;
         let (modules, unmatched_modules) =
@@ -666,15 +692,9 @@ pub fn import(dir: &Path, name: &str, report: &Path) -> Result<()> {
         touched.extend(modules);
         p.touched = Some(touched);
         p.unmapped_paths = unmatched_paths;
-        p.unmapped_modules = unmatched_modules
-            .into_iter()
-            .filter(|module| !module_covered_by_paths(p, module))
-            .collect();
+        p.unmapped_modules = unmatched_modules.into_iter()
+            .filter(|module| !module_covered_by_paths(p, module)).collect();
     }
-    if let Some(signatures) = report.signatures {
-        p.signatures = Some(signatures);
-    }
-    merge_cost(&mut p.cost, new);
     super::probe_git::prepare(dir, p, None, None, None, None)?;
     super::probe_git::sync(dir, p)?;
     let files = p
@@ -898,7 +918,7 @@ pub fn run(cfg: &crate::config::Config, op: ProbeOp) -> Result<()> {
         return suggest(&super::metadata_dir(cfg)?, system.as_deref(), max);
     }
     if let ProbeOp::Prune { apply: false, .. } = op {
-        return prune(&super::metadata_dir(cfg)?, false);
+        return prune(&super::metadata_dir(cfg)?, false, false);
     }
 
     if let ProbeOp::Compare { stressor } = op {
@@ -918,13 +938,13 @@ pub fn run(cfg: &crate::config::Config, op: ProbeOp) -> Result<()> {
         ProbeOp::Expire {
             shortname, reason, ..
         } => expire(&dir, &shortname, &reason)?,
-        ProbeOp::Prune { apply, .. } => prune(&dir, apply)?,
+        ProbeOp::Prune { apply, force } => prune(&dir, apply, force)?,
         ProbeOp::BranchCheck => bail!("branch checks are read-only"),
         ProbeOp::Suggest { .. } => bail!("suggestions are read-only"),
         ProbeOp::Guard { .. } => bail!("guard is dispatched before metadata loading"),
         ProbeOp::Import {
-            json, shortname, ..
-        } => import(&dir, &shortname, &json)?,
+            json, shortname, force
+        } => import(&dir, &shortname, &json, force)?,
         ProbeOp::Map {
             component, glob, ..
         } => map(&dir, component, glob)?,
@@ -1022,24 +1042,33 @@ fn expire(dir: &Path, name: &str, reason: &str) -> Result<()> {
     super::probe_git::sync(dir, p)?;
     write(dir, &probes)
 }
-fn prune(dir: &Path, apply: bool) -> Result<()> {
+fn unresolved_misses(dir: &Path, p: &Probe) -> Result<BTreeSet<String>> {
+    let current = prediction(dir, &p.stressor_id)?;
+    Ok(p.mapping().map(|m| m.misses.difference(&current).cloned().collect()).unwrap_or_default())
+}
+fn prune(dir: &Path, apply: bool, force: bool) -> Result<()> {
     let probes = load(dir)?;
-    let mut keep = Vec::new();
-    for p in probes {
-        if super::probe_git::state(&p)? == "expired" {
-            println!(
-                "{} {}",
-                if apply { "Pruned" } else { "Would prune" },
-                p.shortname
-            );
-            if apply {
-                super::probe_git::unpin(dir, &p)?;
-            }
-        } else {
-            keep.push(p);
+    // Preflight the whole operation before removing any pins or records.
+    let mut blocked = Vec::new();
+    for p in &probes {
+        if super::probe_git::state(p)? != "expired" { continue; }
+        let misses = unresolved_misses(dir, p)?;
+        println!("{} {}", if apply { "Prune" } else { "Would prune" }, p.shortname);
+        if !misses.is_empty() {
+            println!("  unresolved mapping misses: {}; possible hyperliminal coupling: {}", names(&misses), names(&misses));
+            blocked.push(p.shortname.clone());
         }
     }
+    anyhow::ensure!(!apply || force || blocked.is_empty(),
+        "expired probes have unresolved mapping misses: {}; resolve them in the matrix or use --force to discard this evidence", blocked.join(","));
     if apply {
+        let mut keep = Vec::new();
+        for p in probes {
+            if super::probe_git::state(&p)? == "expired" {
+                super::probe_git::unpin(dir, &p)?;
+                println!("Pruned {}", p.shortname);
+            } else { keep.push(p); }
+        }
         write(dir, &keep)?;
     }
     Ok(())
@@ -1072,7 +1101,8 @@ pub fn suggest(dir: &Path, system: Option<&str>, max: usize) -> Result<()> {
                 .cloned()
                 .collect::<BTreeSet<_>>()
                 .len();
-            if runs.iter().any(|p| p.approach == Approach::Encounter) && misses == 0 {
+            if runs.iter().any(|p| p.approach == Approach::Encounter
+                && (p.touched.is_some() || p.verdict.is_some())) && misses == 0 {
                 continue;
             }
             let mut inputs = Vec::new();
@@ -1097,7 +1127,12 @@ pub fn suggest(dir: &Path, system: Option<&str>, max: usize) -> Result<()> {
                 .chain(std::iter::once(stressor.attractor_id.clone()))
                 .collect::<BTreeSet<_>>()
                 .len();
-            let base = if runs.is_empty() {
+            let pending_encounter = !runs.is_empty() && runs.iter().all(|p|
+                p.approach == Approach::Encounter && p.touched.is_none() && p.verdict.is_none());
+            let base = if pending_encounter {
+                inputs.push("encounter awaiting observation or verdict".to_owned());
+                100
+            } else if runs.is_empty() {
                 inputs.push("no evidence".to_owned());
                 100
             } else {
@@ -1110,7 +1145,7 @@ pub fn suggest(dir: &Path, system: Option<&str>, max: usize) -> Result<()> {
                     90
                 } else if fresh
                     .iter()
-                    .all(|f| matches!(f.state, "stale" | "expired" | "unknown"))
+                    .all(|f| matches!(f.state, "stale" | "expired" | "unknown" | "not tracked"))
                 {
                     inputs.push("evidence stale".into());
                     80
