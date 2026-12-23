@@ -336,154 +336,133 @@ Background reading is in `research/`:
 - `fmea-notes.md` — FMEA methodology notes
 - `atam-notes.md` — ATAM methodology notes
 
-## License
+## Probes and development evidence
 
-MIT
+A probe acts out a stressor to check the component mapping in `residues.csv`.
+It records the matrix's prediction before the change, then compares that snapshot
+with the components touched. Hits are predicted and touched; misses are touched
+but not predicted; over-coupling is predicted but not touched. Comparisons show
+these results before change cost. A walk's argument stands on its own.
 
-## Probe component mappings
-
-A probe acts out a stressor and checks which components it touches against the
-couplings predicted by `residues.csv`. Create its record before making the change:
+Start with one blind run and one designed run for an important stressor. A blind
+agent receives code and the stressor. A designed run requires a short design note
+written before the change. Each run records its model and effort:
 
 ```bash
+residual probe map --component storage --glob 'src/storage/**'
 residual add probe --shortname outage-blind --stressor outage --system pilot \
-  --model MODEL --effort high --git-ref throwaway/outage --break-condition "a queued request is lost"
+  --model MODEL --effort high --git-ref probe/outage-blind \
+  --break-condition "a queued request is lost"
 residual add probe --shortname outage-designed --stressor outage --system pilot \
   --model MODEL --effort high --approach designed --design-note notes/outage-plan.md \
-  --git-ref throwaway/outage-designed --break-condition "a queued request is lost"
-residual update probe --shortname outage-blind --touched-component queue \
-  --touched-component storage --verdict breaks --notes "lost the retry cursor"
-residual list probes --stressor outage --system pilot
+  --git-ref probe/outage-designed --break-condition "a queued request is lost"
+residual update probe --shortname outage-blind --touched-path src/storage/db.rs \
+  --verdict breaks --notes "lost the retry cursor"
 residual probe compare outage
-residual remove probe --shortname outage-blind
+residual list probes --stressor outage --system pilot
 ```
 
-`blind` is the default approach: the agent receives only code and the stressor.
-A `designed` probe requires a path or ref to a design note written before the change.
-Optional `--legibility "clear ownership" --legibility-score 4` records a reviewer’s
-assessment of a designed probe; scores run from 1 to 5. The CLI records references,
-not the contents or creation times of external design notes.
+Touch flags replace the touched observation. Omitted observations display `?`;
+`--observed-empty` records a measured empty set. Designed runs may include a
+reviewer's `--legibility "clear ownership" --legibility-score 4` (1–5).
+Design-note references are stored without inspecting their contents or timestamps.
 
-The prediction snapshot stays fixed even when the matrix changes. The comparison
-shows hits (predicted and touched), misses (touched but not predicted), and
-over-coupling (predicted but not touched), then cost. An unobserved mapping is `?`;
-use `--observed-empty` for a measured empty touched set. Touch flags replace the
-previous observation. `verify all` warns about unresolved misses against the current
-matrix and incomplete evidence. Walk arguments do not require probe verdicts.
+Path mappings live in `component_paths.csv`. Globs support `*` within a segment,
+`**` across segments, and `?` for one character. All matching components count.
+Unmapped paths remain visible. A module label needs no separate mapping when all
+its touched paths map; otherwise it can use its own glob. Evidence lives in
+`probes.csv`, keyed by shortname with a JSON cell. Both files follow inline or
+Git-sidecar storage and session drift checks.
 
-To map changed paths, register repeatable globs with
-`residual probe map --component storage --glob 'src/storage/**'`, then pass
-`--touched-path src/storage/db.rs` to add or update. Globs support `*` (within a
-path segment), `**` (across segments), and `?` (one character). All matching
-components count; unmatched paths remain visible and produce warnings.
-Mappings live in `component_paths.csv`. Probe records live in `probes.csv`, keyed
-by shortname with a JSON evidence cell for optional measurements and sets. Both
-files follow the configured inline or git-sidecar storage and session drift checks.
-
-Import cost counters with:
-
-```bash
-residual probe import change-cost.json --shortname outage-blind
-```
-
-The JSON object uses `files_changed`, `modules_touched`, `signatures_changed`,
-`owners_crossed`, and `tests_broken`. Each is an optional nonnegative integer.
-A counter-only report must contain at least one measured counter. Omitted or null counters preserve prior
-measurements; explicit zero is measured zero. Unknown keys, negative values,
-strings, and fractional values are rejected before writing. Example:
-
-```json
-{"files_changed":7,"modules_touched":3,"signatures_changed":2,"owners_crossed":1,"tests_broken":0}
-```
-
-The `view` and `serve` screens do not display probes yet; they need a follow-up
-against the landscape redesign.
-
-Real work that encounters a stressor uses the same evidence record:
+Real work that meets a stressor uses the same record with kind `encounter`:
 
 ```bash
 residual add evidence --shortname outage-recovery --stressor outage --system design:split \
   --kind encounter --work-ref BASE..HEAD --development-style "build-loop structural" \
   --touched-component storage --verdict survives
-residual evidence suggest --range BASE..HEAD
-residual update evidence --shortname outage-recovery --superseded --superseded-reason "replacement work"
+residual evidence uncaptured --range BASE..HEAD
+residual update evidence --shortname outage-recovery --superseded \
+  --superseded-reason "replacement evidence"
 ```
 
-An encounter carries a commit range, commit, or PR ref and its development style.
-Comparisons lead with encounters, then designed probes, then blind probes within
-each system. Superseded encounters remain in history. Verification calls a miss
-possible hyperliminal coupling when it touches a component mapped to another
-stressor, or one with no stressor mapping. This is a signal to examine the walk,
-not an automatic change to the matrix. Commit suggestions recognize stressor shortnames and the scoped force IDs
-emitted by `residual commit` and omit commits already covered by resolvable encounter
-refs. PR URLs are retained as evidence references but cannot resolve local commits.
+An encounter stores a commit range, commit, or PR reference and its development
+style; model and effort are optional. It is history and never ages out.
+Comparisons lead with encounters, then designed runs, then blind runs within each
+system. Verification reports unresolved mapping misses and possible hyperliminal
+coupling at components linked to other stressors or to none. Updating the matrix
+can resolve a miss without rewriting the original prediction.
 
-Probe runs require `--model MODEL --effort LABEL`; encounters may include them.
-The chosen model belongs to each run. Probe commits are retained under
-`refs/residual/probes/<shortname>` in the current repository, or `--repo PATH`.
-A resolvable `--git-ref` is required to retain a commit. Recording a verdict
-refreshes the pin to the experiment branch tip when available; explicitly updating
-`--git-ref` also refreshes it. Later note edits work after branch deletion. Probe shortnames must be
-unique across ledgers sharing that repository. Incomplete records without a
-repository or ref remain useful as drafts but have no retained commit.
+`evidence uncaptured` lists commits naming a stressor shortname or a scoped force
+ID emitted by `residual commit`, excluding commits covered by resolvable encounter
+refs. It never creates records. Without `--range`, it examines the latest 256
+commits. PR URLs are kept as references but cannot resolve local commits.
 
-`--system-ref REF` defaults to `HEAD`. The record saves its base commit and the
-path globs for predicted or touched components. Relevant differences produce
-`code-changed` staleness, with the changed paths. Age produces separate `aged`
-staleness, with age and limit. Neither signal proves the experiment's conclusion
-is wrong. Set `[probes] max_age_days = 30` in `residual/config.toml` to choose the
-default for new records, or `--max-age-days N` per run; the chosen limit is stored
-with the run. Encounters are historical and never age out. Superseding an encounter
-requires `--superseded --superseded-reason "replacement evidence"`.
+Import one complete observation from checkset or a flat counter object:
 
 ```bash
-residual probe expire outage-blind --reason "the queue design was replaced"
-residual probe prune                    # preview expired records
-residual probe prune --apply            # remove expired records and their pins
-residual generate hook
+residual probe import change-cost.json --shortname outage-blind
 ```
 
-An explicit `--expires YYYY-MM-DD` expires at the start of that local date.
-`expire` records a manual reason and retains the pin until pruning. Generated
-`reference-transaction` hooks warn when deleting an unexpired probe branch and
-preserve any existing hook, passing its original input through. Worktrees use
-the common Git directory. Set `git config residual.probes.blockDelete true` to
-block deletion instead. The hook reads one small index file, without loading the
-ledger. It guards branches in the probe repository; run `generate hook` there
-when the experiment lives outside the ledger's repository.
+```json
+{"files_changed":7,"modules_touched":3,"signatures_changed":2,"owners_crossed":1,"tests_broken":0}
+```
 
-`residual probe suggest --system pilot --max 2` names specific stressors to try
-next. Each row prints its ranking inputs: missing evidence, expired or stale
-runs, expiry or age limit within seven days, unresolved mapping misses, component count, and
-attractor. Base scores are 100 for no evidence, 90 for all expired, 80 for all
-stale or unavailable, and 70 for approaching expiry. Each unresolved component
-adds 20, each encounter miss adds another 40, and each predicted component and
-connected attractor adds 1; ties sort by stressor and system.
-An active encounter satisfies the stressor unless it leaves unresolved misses.
-Completed purpose and stressor walks print up to two suggestions without blocking
-the walk record. A new ledger defaults suggestions to the `pilot` system.
+The five counters are optional nonnegative integers; null or omission means
+absent. Each import replaces the previous observation, including counters,
+paths, modules, signatures, and report provenance. Explicit zero is measured
+zero; empty arrays are measured emptiness. A report must contain at least one
+measured counter or evidence array. Negative, fractional, and string counters,
+invalid paths, and unknown keys are rejected before writing.
 
-The documented checkset `change-cost` envelope is also accepted. In addition to
-the five counters, it may contain string arrays `paths`, `modules`, `signatures`,
-`owners`, and `unowned` (each may be null). Paths and module labels pass through
-the same component globs; use a module-name glob such as `ble` to map a module
-label. Both sources contribute to touched components, and unmatched paths and
-modules stay visible. Signature labels (`path:qualified.name`) are retained.
-`owners` and `unowned` are recognized metadata and are not inferred as components.
-No other keys are accepted. Flat counter-only reports remain supported; null or
-omitted counters preserve earlier measurements. Empty evidence arrays record
-measured emptiness.
+The checkset envelope also accepts nullable string arrays `paths`, `modules`,
+`signatures`, `owners`, and `unowned`, plus metadata `schema`, `repo`, `base`,
+`head`, and `diff` (`"merge-base"`). Paths and modules use the component globs;
+signature labels are retained. Owners are metadata, not component predictions.
+Base and head are saved. A report head must match the probe's recorded commit or
+current branch tip; use `--force` to acknowledge a mismatch.
 
-Generated hooks allow experimental commits on branches recorded as probe refs,
-and on branches beginning with `probe/`. They skip residual verification and
-commit-vocabulary checks there. The staged metadata and write-authorization
-marker guards still run first. Configure a different prefix with
-`branch_prefix = "trial/"` under `[probes]` in `residual/config.toml`; an empty
-prefix disables prefix eligibility while retaining recorded-branch eligibility.
-Run `residual generate hook` after upgrading to refresh the hook blocks.
+Probes retain their commits under `refs/residual/probes/<shortname>` in the
+current repository or `--repo PATH`. Generate the hooks in that repository so
+pins follow branch updates and deletion retains the latest work:
 
-A module label needs no separate glob when all its changed paths already map
-to components. This follows checkset's default module grouping (`lib/`, `src/`,
-then the first directory). Partial coverage and module-only reports retain
-unmapped-module warnings. Probe creation, import, and mapping commands print one
-confirmation identifying the successful operation; unavailable counts print `?`.
+```bash
+residual generate hook
+residual probe expire outage-blind --reason "the queue design was replaced"
+residual probe prune                 # preview expired records and unresolved misses
+residual probe prune --apply         # remove expired records and pins
+residual remove probe --shortname outage-blind
+```
+
+The branch-delete hook warns with the actual pinned SHA. Set
+`git config residual.probes.blockDelete true` to block live probe deletions.
+It shares the common Git directory across worktrees, chains existing hooks, and
+allows Git operations through if residual or its index is unavailable. Empty
+indexes and unrelated updates do not start residual. Generated commit hooks skip
+vocabulary and outcome checks on recorded probe branches and the default
+`probe/` prefix; metadata and write-authorization guards still run. Configure
+`[probes] branch_prefix = "trial/"` or an empty prefix to disable prefix matching.
+Regenerate hooks after upgrading.
+
+`--system-ref REF` tracks the system being tested. By default it uses the source
+branch, preferring the configured `[probes] system_ref` and main/master when
+recording from a probe branch. Each probe snapshots its base and component globs.
+Relevant changes give `code-changed` staleness with paths; missing snapshot
+coverage shows `not tracked`. Adding a glob later does not claim the old run
+tracked that component. Age separately gives `aged` staleness with its limit.
+Choose `[probes] max_age_days = 30` as the project default or override it per run.
+`--expires YYYY-MM-DD` expires at the start of that local date. Manual expiry
+records a reason. Pins remain until explicit removal or pruning; prune refuses
+unresolved misses unless `--force` acknowledges them.
+
+`residual probe suggest --system pilot --max 2` recommends specific stressors
+with ranking inputs: no evidence (100), all expired (90), stale or unavailable
+(80), or approaching expiry (70), plus 20 per unresolved component, another 40
+per encounter miss, and 1 per predicted component and connected attractor.
+Ties sort by stressor and system. A measured encounter satisfies its stressor
+unless it leaves unresolved misses; pending encounters do not. Set
+`[probes] default_system = "pilot"` for new ledgers. Completed walks print up to
+two suggestions without blocking the walk record.
+
+## License
+
+MIT
