@@ -2188,8 +2188,8 @@ fn separate_ledgers_cannot_claim_a_shared_repository_pin() {
 // catches: hand-written envelopes miss newly documented checkset fields.
 #[test]
 fn real_checkset_report_imports_with_parse_failures() {
-    let checkset =
-        std::path::Path::new("checkset");
+    let checkset = std::path::PathBuf::from(std::env::var_os("HOME").unwrap_or_default())
+        .join("Documents/repos/checkset.worktrees/change-cost/checkset");
     if !checkset.exists() {
         eprintln!(
             "SKIP: checkset worktree executable absent: {}",
@@ -2215,7 +2215,7 @@ fn real_checkset_report_imports_with_parse_failures() {
         ],
     );
     git(&dir, &["branch", "-f", "throwaway", "HEAD"]);
-    let output = Command::new(checkset)
+    let output = Command::new(&checkset)
         .args([
             "change-cost",
             "--repo",
