@@ -487,6 +487,11 @@ manual alternative is `git -c residual.probes.blockDelete=false branch -m OLD NE
 followed by `residual probe rename PROBE NEW`.
 The CLI rename preserves the branch tip and checked-out HEADs, but does not
 carry the source reflog or upstream tracking configuration to the new name.
+Committed hook updates and CLI index synchronization wait up to five seconds
+for the probe index lock; prepared hooks remain nonblocking. After that bound,
+an amend may succeed without updating its pin: recover with
+`residual probe rename PROBE BRANCH --force`. A rename may already have moved
+the branch and HEAD; re-run the printed rename command to finish its index update.
 `RESIDUAL_PROBE_RENAME` is internal to the CLI's child Git transaction; do not
 set it manually, as doing so bypasses the matching branch-delete protection.
 

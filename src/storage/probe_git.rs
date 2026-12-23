@@ -824,6 +824,16 @@ fn guard_transaction(transaction_state: &str) -> Result<bool> {
                     }
                 }
             }
+            if transaction_state == "prepared" {
+                return Ok(false);
+            }
+            let recoveries: Vec<_> = index_entries(&repo).unwrap_or_default().iter()
+                .filter(|e| live(e) && events.iter().any(|v| v[2] == e.branch))
+                .map(|e| format!("pin was not updated for {}; recover with residual probe rename {} {} --force", e.shortname, e.shortname, e.branch.strip_prefix("refs/heads/").unwrap_or(&e.branch)))
+                .collect();
+            if !recoveries.is_empty() {
+                return Err(error).context(recoveries.join("; "));
+            }
             return Err(error);
         }
     };
@@ -936,6 +946,13 @@ fn guard_transaction(transaction_state: &str) -> Result<bool> {
                     safe_tip(&repo, &e.shortname, Some(fields[1].into()))
                 };
                 if let Some(commit) = commit {
+                    if zero(fields[0]) {
+                        if let Some(old) = retained_commit(&repo, &e.shortname) {
+                            if !descends_from(&repo, &old, &commit) {
+                                eprintln!("Replacing retained commit {old} with {commit}; retained work may become unreachable");
+                            }
+                        }
+                    }
                     probes::git_output(&repo, &["update-ref", &pin, &commit])?;
                 }
             }

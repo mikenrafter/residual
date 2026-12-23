@@ -1141,7 +1141,13 @@ pub fn run(cfg: &crate::config::Config, op: ProbeOp) -> Result<()> {
             p.git.branch = Some(branch);
             p.git.commit = None;
             super::probe_git::prepare(&dir, p, None, None, None, Some(&cfg.config_path))?;
-            super::probe_git::sync(&dir, p)?;
+            super::probe_git::sync(&dir, p).with_context(|| {
+                if moving {
+                    format!("branch already moved to {new_ref}; re-run residual probe rename {shortname} {new_ref} to finish updating the index")
+                } else {
+                    format!("probe index was not updated; re-run residual probe rename {shortname} {new_ref}")
+                }
+            })?;
             write(&dir, &records)?;
             println!("{confirmation}");
         }
@@ -1459,10 +1465,12 @@ fn move_probe_branch(repo: &Path, old: &str, new: &str, tip: &str) -> Result<()>
             continue;
         };
         for state in ["rebase-merge/head-name", "rebase-apply/head-name"] {
-            let location = git_output(
+            let Ok(location) = git_output(
                 Path::new(path),
                 &["rev-parse", "--path-format=absolute", "--git-path", state],
-            )?;
+            ) else {
+                continue;
+            };
             anyhow::ensure!(
                 std::fs::read_to_string(location)
                     .ok()
