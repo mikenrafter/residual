@@ -11,7 +11,13 @@ fn run(dir: &TempDir, args: &[&str]) -> std::process::Output {
 }
 fn ok(dir: &TempDir, args: &[&str]) -> String {
     let mut args = args.to_vec();
-    if args.first() == Some(&"add") && matches!(args.get(1), Some(&"probe" | &"evidence")) {
+    let encounter = args
+        .windows(2)
+        .any(|pair| pair == ["--kind", "encounter"] || pair == ["--approach", "encounter"]);
+    if args.first() == Some(&"add")
+        && matches!(args.get(1), Some(&"probe" | &"evidence"))
+        && !encounter
+    {
         args.extend(["--model", "fixture-model", "--effort", "high"]);
     }
     let out = run(dir, &args);
@@ -391,8 +397,39 @@ fn compare_mapping_and_cost_golden() {
 fn rejects_invalid_records_without_writes() {
     let dir = fixture();
     add(&dir, "first", "pilot");
+    ok(
+        &dir,
+        &[
+            "add",
+            "purpose",
+            "--shortname",
+            "intent",
+            "--description",
+            "intent",
+            "--attractor-shortname",
+            "change",
+            "--naive-change",
+            "adapt",
+        ],
+    );
     let before = fs::read(dir.path().join("residual/probes.csv")).unwrap();
     for args in [
+        vec![
+            "add",
+            "probe",
+            "--shortname",
+            "bad-purpose",
+            "--stressor",
+            "intent",
+            "--system",
+            "pilot",
+            "--break-condition",
+            "fail",
+            "--model",
+            "fixture-model",
+            "--effort",
+            "high",
+        ],
         vec![
             "update",
             "probe",
@@ -505,7 +542,11 @@ fn designed_and_blind_runs_keep_separate_evidence() {
             "--approach",
             "designed",
             "--break-condition",
-            "fail"
+            "fail",
+            "--model",
+            "fixture-model",
+            "--effort",
+            "high"
         ]
     )
     .status
@@ -580,6 +621,31 @@ fn designed_and_blind_runs_keep_separate_evidence() {
 fn encounters_rank_first_and_signal_cross_stressor_coupling() {
     let dir = fixture();
     add(&dir, "blind", "pilot");
+    for (flag, value) in [
+        ("--work-ref", "abc..def"),
+        ("--development-style", "build-loop"),
+    ] {
+        assert!(!run(
+            &dir,
+            &[
+                "add",
+                "evidence",
+                "--shortname",
+                "incomplete",
+                "--stressor",
+                "shift",
+                "--system",
+                "pilot",
+                "--kind",
+                "encounter",
+                flag,
+                value
+            ]
+        )
+        .status
+        .success());
+    }
+
     ok(
         &dir,
         &[
@@ -627,6 +693,8 @@ fn encounters_rank_first_and_signal_cross_stressor_coupling() {
             "cache",
         ],
     );
+    assert_eq!(rows(&dir)[1]["model"], serde_json::Value::Null);
+    assert_eq!(rows(&dir)[1]["effort"], serde_json::Value::Null);
     let comparison = ok(&dir, &["probe", "compare", "shift"]);
     assert!(
         comparison
@@ -969,23 +1037,31 @@ fn reference_hook_warns_blocks_and_chains() {
 #[test]
 fn models_and_age_policy_are_explicit() {
     let dir = fixture();
-    assert!(!run(
-        &dir,
-        &[
-            "add",
-            "probe",
-            "--shortname",
-            "missing-model",
-            "--stressor",
-            "shift",
-            "--system",
-            "pilot",
-            "--break-condition",
-            "fail"
-        ]
-    )
-    .status
-    .success());
+    for (name, flag, value) in [
+        ("missing-effort", "--model", "fixture-model"),
+        ("missing-model", "--effort", "high"),
+    ] {
+        assert!(!run(
+            &dir,
+            &[
+                "add",
+                "probe",
+                "--shortname",
+                name,
+                "--stressor",
+                "shift",
+                "--system",
+                "pilot",
+                "--break-condition",
+                "fail",
+                flag,
+                value
+            ]
+        )
+        .status
+        .success());
+    }
+
     ok(
         &dir,
         &[
