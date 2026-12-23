@@ -3198,7 +3198,14 @@ fn round5_forced_branch_commands_follow_the_recorded_ref() {
         assert!(hooked_commit(&dir).status.success());
         git(&dir, &["checkout", "-q", "--detach", "HEAD~1"]);
         let target = git(&dir, &["rev-parse", "HEAD"]);
-        git(&dir, &command);
+        let forced = Command::new("git")
+            .env("PATH", cli_path())
+            .args(&command)
+            .current_dir(dir.path())
+            .output()
+            .unwrap();
+        assert!(forced.status.success());
+        assert!(String::from_utf8_lossy(&forced.stderr).contains("Replacing retained commit"));
         assert_eq!(
             git(&dir, &["rev-parse", "refs/residual/probes/branch-trial"]),
             target,
@@ -3248,5 +3255,87 @@ fn round5_hook_unavailable_prints_once_per_git_command() {
             .matches("probe hook unavailable")
             .count(),
         1
+    );
+}
+
+// why: stale worktree metadata must not prevent moving a healthy probe branch.
+// catches: the rebase preflight propagating rev-parse errors from a missing checkout.
+#[test]
+fn round6_rename_skips_missing_worktrees() {
+    let dir = git_fixture();
+    add_pinned(&dir);
+    ok(&dir, &["generate", "hook"]);
+    let gone = dir.path().join("gone");
+    git(
+        &dir,
+        &["worktree", "add", "-qb", "unused", gone.to_str().unwrap()],
+    );
+    fs::remove_dir_all(&gone).unwrap();
+    ok(&dir, &["probe", "rename", "branch-trial", "probe/after"]);
+    assert_eq!(rows(&dir)[0]["git_ref"], "refs/heads/probe/after");
+}
+
+// why: crossing the lock timeout needs recovery advice for the successful Git amend.
+// catches: generic retry advice hiding that the branch advanced without its pin.
+#[test]
+fn round6_amend_timeout_names_pin_recovery() {
+    let dir = git_fixture();
+    add_pinned(&dir);
+    ok(&dir, &["generate", "hook"]);
+    git(&dir, &["checkout", "-q", "throwaway"]);
+    let lock = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(dir.path().join(".git/residual-probes-index.lock"))
+        .unwrap();
+    lock.lock().unwrap();
+    let out = Command::new("git")
+        .env("PATH", cli_path())
+        .args([
+            "-c",
+            "user.name=F",
+            "-c",
+            "user.email=f@x",
+            "commit",
+            "--amend",
+            "--allow-empty",
+            "-qm",
+            "rewrite",
+        ])
+        .current_dir(dir.path())
+        .output()
+        .unwrap();
+    lock.unlock().unwrap();
+    assert!(out.status.success());
+    let error = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        error.contains("pin was not updated")
+            && error.contains("residual probe rename branch-trial throwaway --force"),
+        "{error}"
+    );
+}
+
+// why: a partial rename must explain the completed branch movement and how to finish sync.
+// catches: a generic busy error after the branch and HEAD were already moved.
+#[test]
+fn round6_rename_timeout_explains_partial_movement() {
+    let dir = git_fixture();
+    add_pinned(&dir);
+    ok(&dir, &["generate", "hook"]);
+    let lock = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(dir.path().join(".git/residual-probes-index.lock"))
+        .unwrap();
+    lock.lock().unwrap();
+    let out = run(&dir, &["probe", "rename", "branch-trial", "probe/after"]);
+    lock.unlock().unwrap();
+    assert!(!out.status.success());
+    assert!(!String::from_utf8_lossy(&out.stdout).contains("Reattached probe"));
+    let error = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        error.contains("branch already moved")
+            && error.contains("re-run residual probe rename branch-trial probe/after"),
+        "{error}"
     );
 }
