@@ -2183,3 +2183,67 @@ fn separate_ledgers_cannot_claim_a_shared_repository_pin() {
     assert!(String::from_utf8_lossy(&out.stderr).contains("another ledger"));
     assert!(rows(&second).is_empty());
 }
+
+// why: import must interoperate with the producer, including incomplete syntax measurements.
+// catches: hand-written envelopes miss newly documented checkset fields.
+#[test]
+fn real_checkset_report_imports_with_parse_failures() {
+    let checkset = std::path::Path::new("checkset");
+    if !checkset.exists() { eprintln!("SKIP: checkset worktree executable absent: {}", checkset.display()); return; }
+    let dir = git_fixture(); add_pinned(&dir);
+    let base = git(&dir, &["rev-parse", "HEAD"]);
+    fs::write(dir.path().join("broken.py"), "def broken(:\n").unwrap();
+    git(&dir, &["add", "broken.py"]);
+    git(&dir, &["-c","user.name=Fixture","-c","user.email=f@x","commit","-qm","syntax failure"]);
+    git(&dir, &["branch","-f","throwaway","HEAD"]);
+    let output=Command::new(checkset).args(["change-cost","--repo",dir.path().to_str().unwrap(),"--base",base.trim(),"--head","throwaway"]).output().unwrap();
+    assert!(output.status.success(),"{}",String::from_utf8_lossy(&output.stderr));
+    let payload:serde_json::Value=serde_json::from_slice(&output.stdout).unwrap();
+    assert!(!payload["unparsed"].as_array().unwrap().is_empty());
+    fs::write(dir.path().join("real.json"),output.stdout).unwrap();
+    ok(&dir,&["probe","import","real.json","--shortname","branch-trial"]);
+    assert!(!rows(&dir)[0]["unparsed"].as_array().unwrap().is_empty());
+    assert!(ok(&dir,&["probe","compare","shift"]).contains("signatures incomplete"));
+    assert!(ok(&dir,&["verify","all"]).contains("signatures incomplete"));
+    ok(&dir,&["add","evidence","--kind","encounter","--shortname","real-work","--stressor","shift","--system","pilot","--work-ref","HEAD","--development-style","structural"]);
+    ok(&dir,&["probe","import","real.json","--shortname","real-work"]);
+}
+
+// why: generated hooks must survive dev-shell GC, packing and moving their repository.
+// catches: transient shebangs, false deletions during maintenance, and absolute hook paths.
+#[test]
+fn hooks_survive_maintenance_and_repository_move() {
+    let dir=git_fixture(); add_pinned(&dir); ok(&dir,&["generate","hook"]);
+    let hook=fs::read_to_string(dir.path().join(".git/hooks/reference-transaction")).unwrap();
+    assert!(!hook.is_empty());
+    for block in ["false","true"] {
+        git(&dir,&["config","residual.probes.blockDelete",block]);
+        for args in [vec!["pack-refs","--all"],vec!["gc","--quiet"]] {
+            let out=Command::new("git").env("PATH",cli_path()).args(args).current_dir(dir.path()).output().unwrap();
+            assert!(out.status.success(),"{}",String::from_utf8_lossy(&out.stderr));
+            assert!(!String::from_utf8_lossy(&out.stderr).contains("live probe"));
+        }
+    }
+    let moved=TempDir::new().unwrap();let destination=moved.path().join("moved");
+    fs::rename(dir.path(),&destination).unwrap();
+    let out=Command::new("git").env("PATH",cli_path()).args(["branch","-D","throwaway"]).current_dir(&destination).output().unwrap();
+    assert!(!out.status.success(),"moved repository lost branch protection");
+    assert!(String::from_utf8_lossy(&out.stderr).contains("live probe"));
+}
+
+// why: renames must preserve evidence identity and reconnect through uniquely retained content.
+// catches: renamed branches stop advancing pins, or equal-content evidence is guessed silently.
+#[test]
+fn rename_reattaches_by_content_or_explicitly() {
+    let dir=git_fixture();add_pinned(&dir);ok(&dir,&["generate","hook"]);
+    git(&dir,&["branch","-m","throwaway","renamed"]);
+    let tip=git(&dir,&["-c","user.name=Fixture","-c","user.email=f@x","commit-tree","HEAD^{tree}","-p","HEAD","-m","new work"]);
+    git(&dir,&["update-ref","refs/heads/renamed",tip.trim()]);
+    assert_eq!(rows(&dir)[0]["git_ref"],"refs/heads/renamed");
+    assert_eq!(git(&dir,&["rev-parse","refs/residual/probes/branch-trial"]),tip);
+    git(&dir,&["branch","-m","renamed","again"]);
+    ok(&dir,&["probe","rename","branch-trial","again"]);
+    assert_eq!(rows(&dir)[0]["git_ref"],"refs/heads/again");
+    git(&dir,&["branch","-D","again"]);
+    assert_eq!(git(&dir,&["rev-parse","refs/residual/probes/branch-trial"]),tip);
+}
