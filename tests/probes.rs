@@ -2483,6 +2483,7 @@ fn detached_probes_do_not_adopt_existing_or_protected_branches() {
     let old = git(&dir, &["rev-parse", "HEAD"]);
     let main = git(&dir, &["symbolic-ref", "HEAD"]);
     git(&dir, &["branch", "feature/real"]);
+    git(&dir, &["branch", "probe/preexisting"]);
     git(&dir, &["branch", "-D", "throwaway"]);
     let tip = git(
         &dir,
@@ -2505,6 +2506,30 @@ fn detached_probes_do_not_adopt_existing_or_protected_branches() {
     git(&dir, &["update-ref", "refs/heads/feature/real", tip.trim()]);
     git(&dir, &["checkout", "-q", "feature/real"]);
     assert!(!run(&dir, &["probe", "branch-check"]).status.success());
+    git(
+        &dir,
+        &[
+            "update-ref",
+            "refs/heads/probe/preexisting",
+            tip.trim(),
+            old.trim(),
+        ],
+    );
+    git(&dir, &["checkout", "-q", "probe/preexisting"]);
+    assert!(!run(&dir, &["probe", "branch-check"]).status.success());
+    git(&dir, &["branch", "feature/new", old.trim()]);
+    git(
+        &dir,
+        &[
+            "update-ref",
+            "refs/heads/feature/new",
+            tip.trim(),
+            old.trim(),
+        ],
+    );
+    git(&dir, &["checkout", "-q", "feature/new"]);
+    assert!(!run(&dir, &["probe", "branch-check"]).status.success());
+    assert_eq!(rows(&dir)[0]["git_ref"], "throwaway");
 }
 
 // why: reused branch names and explicit reassignment cannot silently discard retained work.
