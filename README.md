@@ -414,8 +414,8 @@ Comparisons lead with encounters, then designed probes, then blind probes within
 each system. Superseded encounters remain in history. Verification calls a miss
 possible hyperliminal coupling when it touches a component mapped to another
 stressor, or one with no stressor mapping. This is a signal to examine the walk,
-not an automatic change to the matrix. Commit suggestions match stressor
-shortnames in subjects and omit commits already covered by resolvable encounter
+not an automatic change to the matrix. Commit suggestions recognize stressor shortnames and the scoped force IDs
+emitted by `residual commit` and omit commits already covered by resolvable encounter
 refs. PR URLs are retained as evidence references but cannot resolve local commits.
 
 Probe runs require `--model MODEL --effort LABEL`; encounters may include them.

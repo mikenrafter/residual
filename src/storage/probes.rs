@@ -916,12 +916,17 @@ pub fn suggest_evidence(cfg: &crate::config::Config, op: EvidenceOp) -> Result<(
         if covered.contains(oid) {
             continue;
         }
+        let force_id =
+            crate::verification::commit_msg::parse_force_subject(subject).map(|(_, id, _)| id);
         for stressor in &forces {
             let pattern = regex::Regex::new(&format!(
                 r"(^|[^a-zA-Z0-9_-]){}($|[^a-zA-Z0-9_-])",
                 regex::escape(&stressor.shortname)
             ))?;
-            if !stressor.shortname.is_empty() && pattern.is_match(subject) {
+            let named_by_id = force_id
+                .as_ref()
+                .is_some_and(|id| id.eq_ignore_ascii_case(&stressor.id));
+            if !stressor.shortname.is_empty() && (named_by_id || pattern.is_match(subject)) {
                 println!("{}\t{}\t{}", oid, stressor.shortname, subject);
             }
         }
