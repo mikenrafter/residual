@@ -13,6 +13,8 @@ pub struct Cli {
 
 #[derive(Subcommand)]
 pub enum Command {
+    /// Record and compare stressor experiments against the coupling matrix.
+    Probe { #[command(subcommand)] op: crate::storage::probes::ProbeOp },
     /// Initialize residual/ in the current project.
     ///
     /// Process: idempotent bootstrap — create residual/ CSVs and v4 config
@@ -324,6 +326,8 @@ pub enum SkillCommand {
 
 #[derive(Subcommand)]
 pub enum AddTarget {
+    /// Snapshot predicted components before running a stressor experiment.
+    Probe(crate::storage::probes::ProbeArgs),
     /// Add a stressor force. Process: whole-system-residue first — record outcomes.
     /// Map components via `residual add residue --shortname … --component-shortname …`.
     Stressor {
@@ -533,6 +537,7 @@ pub enum AddTarget {
 
 #[derive(Subcommand)]
 pub enum RemoveTarget {
+    Probe { #[arg(long)] shortname: String },
     /// Remove a stressor force by shortname.
     Stressor {
         #[arg(long)]
@@ -573,6 +578,8 @@ pub enum ForceCommand {
 
 #[derive(Subcommand)]
 pub enum UpdateTarget {
+    /// Record observed coupling and cost; preserves the prediction snapshot.
+    Probe(crate::storage::probes::ProbeArgs),
     /// Update a stressor force in place; also folds residues.csv couplings.
     Stressor {
         /// Shortname of the stressor to update (as set by `--shortname` on add).
@@ -749,6 +756,7 @@ pub enum DismissReasonArg {
 
 #[derive(Subcommand)]
 pub enum ListTarget {
+    Probes { #[arg(long)] stressor: Option<String>, #[arg(long)] system: Option<String>, #[arg(long)] json: bool },
     Stressors,
     Purposes,
     Attractors,
@@ -893,6 +901,7 @@ pub fn run() -> Result<()> {
     let cfg = crate::config::load()?;
 
     match cli.command {
+        Command::Probe { op } => crate::storage::probes::run(&cfg, op),
         Command::Init { force } => crate::storage::init(&cfg, force),
         Command::Add { force, target } => crate::storage::add(&cfg, target, force),
         Command::Remove { force, target } => crate::storage::remove(&cfg, target, force),

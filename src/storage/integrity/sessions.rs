@@ -82,6 +82,8 @@ pub fn managed_rel_paths(residual_dir: &Path) -> Result<Vec<String>> {
         "pairings.csv".to_string(),
         "pairing-dismissals.csv".to_string(),
         "provenance.csv".to_string(),
+        "probes.csv".to_string(),
+        "component_paths.csv".to_string(),
         "config.toml".to_string(),
         ".walk-review.toml".to_string(),
     ];

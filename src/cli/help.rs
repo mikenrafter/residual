@@ -9,6 +9,8 @@ pub fn generate_completions() -> Result<()> {
         r#"# residual fish completions
 complete -c residual -f
 complete -c residual -n '__fish_use_subcommand' -a 'init' -d 'Initialize residual/ directory'
+complete -c residual -n '__fish_use_subcommand' -a 'probe' -d 'Compare stressor mapping evidence'
+complete -c residual -n '__fish_seen_subcommand_from probe' -a 'import compare map'
 complete -c residual -n '__fish_use_subcommand' -a 'add' -d 'Add entries'
 complete -c residual -n '__fish_use_subcommand' -a 'remove' -d 'Remove entries'
 complete -c residual -n '__fish_use_subcommand' -a 'dismiss' -d 'Record dismissed candidates'
@@ -29,7 +31,7 @@ complete -c residual -n '__fish_seen_subcommand_from skill' -a 'show data list i
 complete -c residual -n '__fish_seen_subcommand_from skill' -a 'purpose-walk naive-draft stressor-walk integrate fmea atam tdd-implement defense-walk'
 complete -c residual -n '__fish_seen_subcommand_from skill' -l agent -a 'claude cursor copilot agnostic'
 complete -c residual -n '__fish_seen_subcommand_from skill' -l global -d 'Install user-wide'
-complete -c residual -n '__fish_seen_subcommand_from add' -a 'stressor residue purpose attractor pairing term persona iteration component meta-stressor meta-attractor meta-purpose defense-persona defense-strategy defense-progress defense-pitch'
+complete -c residual -n '__fish_seen_subcommand_from add' -a 'probe stressor residue purpose attractor pairing term persona iteration component meta-stressor meta-attractor meta-purpose defense-persona defense-strategy defense-progress defense-pitch'
 complete -c residual -n '__fish_seen_subcommand_from add' -l persona -d 'Persona whose perspective produced the force (repeatable)'
 complete -c residual -n '__fish_seen_subcommand_from add' -l proposed-by -d 'Mind that proposed the force'
 complete -c residual -n '__fish_seen_subcommand_from add' -l approved-by -d 'Mind that approved the force'
@@ -37,11 +39,11 @@ complete -c residual -n '__fish_seen_subcommand_from add' -l model -d 'Model tha
 complete -c residual -n '__fish_seen_subcommand_from add' -l vendor-family -d 'Vendor family of the persona model (warns on a single family)'
 complete -c residual -n '__fish_seen_subcommand_from add' -l standing -d "Persona standing in the walk, e.g. devil's-advocate"
 complete -c residual -n '__fish_seen_subcommand_from add' -l context -a 'isolated inline' -d 'How the persona runs'
-complete -c residual -n '__fish_seen_subcommand_from remove' -a 'stressor purpose residue term pairing'
+complete -c residual -n '__fish_seen_subcommand_from remove' -a 'probe stressor purpose residue term pairing'
 complete -c residual -n '__fish_seen_subcommand_from purpose' -a 'remove'
 complete -c residual -n '__fish_seen_subcommand_from stressor' -a 'remove'
 complete -c residual -n '__fish_seen_subcommand_from write' -a 'authorize'
-complete -c residual -n '__fish_seen_subcommand_from list' -a 'stressors residues purposes attractors pairings terminology personas iterations meta-stressors meta-attractors meta-purposes defense-personas defense-strategies defense-progress defense-pitches'
+complete -c residual -n '__fish_seen_subcommand_from list' -a 'probes stressors residues purposes attractors pairings terminology personas iterations meta-stressors meta-attractors meta-purposes defense-personas defense-strategies defense-progress defense-pitches'
 complete -c residual -n '__fish_use_subcommand' -a 'walk' -d 'Record architecture walk cadence'
 complete -c residual -n '__fish_seen_subcommand_from verify' -a 'outcomes links all walk-reminder commit-msg'
 complete -c residual -n '__fish_seen_subcommand_from walk' -a 'record'

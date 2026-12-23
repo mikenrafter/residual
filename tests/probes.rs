@@ -106,7 +106,7 @@ fn compare_mapping_and_cost_golden() {
     add(&dir, "second", "design:split");
     ok(&dir, &["update", "probe", "--shortname", "first", "--touched-component", "cache", "--files-changed", "7"]);
     ok(&dir, &["update", "probe", "--shortname", "second", "--touched-component", "api", "--files-changed", "2"]);
-    assert_eq!(ok(&dir, &["probe", "compare", "shift"]), "system\tprobe\thits\tmisses\tover-coupling\tunmapped-paths\tfiles_changed\tmodules_touched\tsignatures_changed\towners_crossed\ttests_broken\tverdict\ndesign:split\tsecond\tapi\t-\tdb\t-\t2\t?\t?\t?\t?\tpending\npilot\tfirst\t-\tcache\tapi,db\t-\t7\t?\t?\t?\t?\tpending\n");
+    assert_eq!(ok(&dir, &["probe", "compare", "shift"]), "system\tprobe\tapproach\thits\tmisses\tover-coupling\tunmapped-paths\tfiles_changed\tmodules_touched\tsignatures_changed\towners_crossed\ttests_broken\tverdict\ndesign:split\tsecond\tblind\tapi\t-\tdb\t-\t2\t?\t?\t?\t?\tpending\npilot\tfirst\tblind\t-\tcache\tapi,db\t-\t7\t?\t?\t?\t?\tpending\n");
 }
 
 // why: invalid references or a post-verdict condition rewrite would corrupt the evidence.

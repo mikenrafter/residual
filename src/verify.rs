@@ -70,6 +70,7 @@ pub fn run(cfg: &Config, check: VerifyCheck) -> Result<()> {
             }
             print_tag_warnings(cfg);
             print_monoculture_warning(cfg);
+            for warning in crate::storage::probes::warnings(&crate::storage::metadata_dir(cfg)?)? { println!("WARNING: {warning}"); }
             crate::storage::defense::verify_meta_isolation(&cfg.residual_dir)?;
             if total == 0 {
                 println!("OK: all checks passed.");

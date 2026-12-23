@@ -339,3 +339,62 @@ Background reading is in `research/`:
 ## License
 
 MIT
+
+## Probe component mappings
+
+A probe acts out a stressor and checks which components it touches against the
+couplings predicted by `residues.csv`. Create its record before making the change:
+
+```bash
+residual add probe --shortname outage-blind --stressor outage --system pilot \
+  --git-ref throwaway/outage --break-condition "a queued request is lost"
+residual add probe --shortname outage-designed --stressor outage --system pilot \
+  --approach designed --design-note notes/outage-plan.md \
+  --git-ref throwaway/outage-designed --break-condition "a queued request is lost"
+residual update probe --shortname outage-blind --touched-component queue \
+  --touched-component storage --verdict breaks --notes "lost the retry cursor"
+residual list probes --stressor outage --system pilot
+residual probe compare outage
+residual remove probe --shortname outage-blind
+```
+
+`blind` is the default approach: the agent receives only code and the stressor.
+A `designed` probe requires a path or ref to a design note written before the change.
+Optional `--legibility "clear ownership" --legibility-score 4` records a reviewer’s
+assessment of a designed probe; scores run from 1 to 5. The CLI records references,
+not the contents or creation times of external design notes.
+
+The prediction snapshot stays fixed even when the matrix changes. The comparison
+shows hits (predicted and touched), misses (touched but not predicted), and
+over-coupling (predicted but not touched), then cost. An unobserved mapping is `?`;
+use `--observed-empty` for a measured empty touched set. Touch flags replace the
+previous observation. `verify all` warns about unresolved misses against the current
+matrix and incomplete evidence. Walk arguments do not require probe verdicts.
+
+To map changed paths, register repeatable globs with
+`residual probe map --component storage --glob 'src/storage/**'`, then pass
+`--touched-path src/storage/db.rs` to add or update. Globs support `*` (within a
+path segment), `**` (across segments), and `?` (one character). All matching
+components count; unmatched paths remain visible and produce warnings.
+Mappings live in `component_paths.csv`. Probe records live in `probes.csv`, keyed
+by shortname with a JSON evidence cell for optional measurements and sets. Both
+files follow the configured inline or git-sidecar storage and session drift checks.
+
+Import cost counters with:
+
+```bash
+residual probe import change-cost.json --shortname outage-blind
+```
+
+The JSON object uses `files_changed`, `modules_touched`, `signatures_changed`,
+`owners_crossed`, and `tests_broken`. Each is an optional nonnegative integer.
+At least one counter must be present. Omitted or null counters preserve prior
+measurements; explicit zero is measured zero. Unknown keys, negative values,
+strings, and fractional values are rejected before writing. Example:
+
+```json
+{"files_changed":7,"modules_touched":3,"signatures_changed":2,"owners_crossed":1,"tests_broken":0}
+```
+
+The `view` and `serve` screens do not display probes yet; they need a follow-up
+against the landscape redesign.

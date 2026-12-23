@@ -26,6 +26,7 @@ pub mod purposes;
 #[allow(dead_code)]
 pub mod research;
 pub mod residues;
+pub mod probes;
 pub mod stressors;
 pub mod terminology;
 pub mod write_authorization;
@@ -304,6 +305,7 @@ fn dismiss_entry(dir: &Path, target: DismissTarget) -> Result<()> {
 
 fn update_entry(dir: &Path, target: UpdateTarget) -> Result<()> {
     match target {
+        UpdateTarget::Probe(args) => probes::save(dir, args, false)?, 
         UpdateTarget::Stressor {
             shortname,
             description,
@@ -470,6 +472,7 @@ fn update_entry(dir: &Path, target: UpdateTarget) -> Result<()> {
 
 fn remove_entry(dir: &Path, target: RemoveTarget) -> Result<()> {
     match target {
+        RemoveTarget::Probe { shortname } => probes::remove(dir, &shortname)?, 
         RemoveTarget::Stressor { shortname } => {
             let force_id = stressors::remove_by_shortname(dir, &shortname)?;
             let residues = residues::load(dir)?
@@ -518,6 +521,7 @@ fn remove_entry(dir: &Path, target: RemoveTarget) -> Result<()> {
 
 fn add_entry(dir: &Path, target: AddTarget) -> Result<()> {
     match target {
+        AddTarget::Probe(args) => probes::save(dir, args, true)?, 
         AddTarget::Stressor {
             description,
             attractor_shortname,
@@ -825,6 +829,7 @@ fn add_entry(dir: &Path, target: AddTarget) -> Result<()> {
 pub fn list(cfg: &Config, target: ListTarget) -> Result<()> {
     let dir = metadata_dir(cfg)?;
     match target {
+        ListTarget::Probes { stressor, system, json } => probes::list(&dir, stressor.as_deref(), system.as_deref(), json)?,
         ListTarget::Stressors => {
             let items = stressors::load(&dir)?;
             if items.is_empty() {
