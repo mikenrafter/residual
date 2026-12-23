@@ -14,9 +14,15 @@ pub struct Cli {
 #[derive(Subcommand)]
 pub enum Command {
     /// Capture real development encounters with stressors.
-    Evidence { #[command(subcommand)] op: crate::storage::probes::EvidenceOp },
+    Evidence {
+        #[command(subcommand)]
+        op: crate::storage::probes::EvidenceOp,
+    },
     /// Record and compare stressor experiments against the coupling matrix.
-    Probe { #[command(subcommand)] op: crate::storage::probes::ProbeOp },
+    Probe {
+        #[command(subcommand)]
+        op: crate::storage::probes::ProbeOp,
+    },
     /// Initialize residual/ in the current project.
     ///
     /// Process: idempotent bootstrap — create residual/ CSVs and v4 config
@@ -541,7 +547,10 @@ pub enum AddTarget {
 #[derive(Subcommand)]
 pub enum RemoveTarget {
     /// Remove evidence and its retained probe pin, if any.
-    Probe { #[arg(long)] shortname: String },
+    Probe {
+        #[arg(long)]
+        shortname: String,
+    },
     /// Remove a stressor force by shortname.
     Stressor {
         #[arg(long)]
@@ -762,7 +771,14 @@ pub enum DismissReasonArg {
 #[derive(Subcommand)]
 pub enum ListTarget {
     /// List mapping evidence, measured cost, and freshness across systems.
-    Probes { #[arg(long)] stressor: Option<String>, #[arg(long)] system: Option<String>, #[arg(long)] json: bool },
+    Probes {
+        #[arg(long)]
+        stressor: Option<String>,
+        #[arg(long)]
+        system: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
     Stressors,
     Purposes,
     Attractors,
@@ -904,7 +920,12 @@ pub enum GenerateArtifact {
 
 pub fn run() -> Result<()> {
     let cli = Cli::parse();
-    if let Command::Probe { op: crate::storage::probes::ProbeOp::Guard { state } } = &cli.command { return crate::storage::probe_git::guard(state); }
+    if let Command::Probe {
+        op: crate::storage::probes::ProbeOp::Guard { state },
+    } = &cli.command
+    {
+        return crate::storage::probe_git::guard(state);
+    }
     let cfg = crate::config::load()?;
 
     match cli.command {
@@ -1027,7 +1048,11 @@ pub fn run() -> Result<()> {
                     crate::storage::git_sidecar::persist_if_sidecar(&cfg, &meta)?;
                     println!("Recorded {}-walk completion", walk_kind.as_str());
                     println!("Suggested probes:");
-                    if let Err(error) = crate::storage::probes::suggest(&meta, None, 2, &cfg.config_path) { eprintln!("Probe suggestions unavailable: {error}"); }
+                    if let Err(error) =
+                        crate::storage::probes::suggest(&meta, None, 2, &cfg.config_path)
+                    {
+                        eprintln!("Probe suggestions unavailable: {error}");
+                    }
                 } else {
                     walk_reminder::record_deferred(&meta, walk_kind)?;
                     crate::storage::git_sidecar::persist_if_sidecar(&cfg, &meta)?;

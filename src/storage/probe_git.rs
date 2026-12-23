@@ -71,13 +71,29 @@ fn source_ref(repo: &Path, p: &Probe, configured: Option<String>) -> Result<Stri
     if head.is_some() && head != p.git.branch {
         return Ok(head.unwrap_or_default());
     }
-    let mut candidates: Vec<_> = probes::git_output(repo,
-        &["for-each-ref", "--format=%(refname)", "refs/heads/"])?
-        .lines().map(str::to_owned).filter(|r| Some(r) != p.git.branch.as_ref()).collect();
-    candidates.sort_by_key(|r| (match r.as_str() {
-        "refs/heads/main" => 0, "refs/heads/master" => 1, _ => 2,
-    }, r.clone()));
-    let base = p.git.commit.as_deref().context("probe has no base commit")?;
+    let mut candidates: Vec<_> = probes::git_output(
+        repo,
+        &["for-each-ref", "--format=%(refname)", "refs/heads/"],
+    )?
+    .lines()
+    .map(str::to_owned)
+    .filter(|r| Some(r) != p.git.branch.as_ref())
+    .collect();
+    candidates.sort_by_key(|r| {
+        (
+            match r.as_str() {
+                "refs/heads/main" => 0,
+                "refs/heads/master" => 1,
+                _ => 2,
+            },
+            r.clone(),
+        )
+    });
+    let base = p
+        .git
+        .commit
+        .as_deref()
+        .context("probe has no base commit")?;
     for candidate in candidates {
         if probes::git_output(repo, &["merge-base", base, &candidate]).is_ok() {
             return Ok(candidate);
@@ -153,8 +169,11 @@ pub fn prepare(
         p.git.system_ref = Some(reference);
     }
     if p.git.system_ref.is_none() || p.git.system_ref.as_deref() == Some("HEAD") {
-        p.git.system_ref = Some(source_ref(repo, p,
-            super::config::probe_system_ref(config_path.unwrap_or(&dir.join("config.toml")))?)?);
+        p.git.system_ref = Some(source_ref(
+            repo,
+            p,
+            super::config::probe_system_ref(config_path.unwrap_or(&dir.join("config.toml")))?,
+        )?);
     }
     if p.git.system_base.is_none() {
         if let Some(reference) = &p.git.system_ref {
@@ -182,9 +201,17 @@ pub fn prepare(
         .collect();
     let mappings = probes::path_mappings(dir)?;
     for component in relevant {
-        let globs = p.git.component_tracking.entry(component.clone()).or_insert_with(|| {
-            mappings.iter().filter(|m| m.component == *component).map(|m| m.glob.clone()).collect()
-        });
+        let globs = p
+            .git
+            .component_tracking
+            .entry(component.clone())
+            .or_insert_with(|| {
+                mappings
+                    .iter()
+                    .filter(|m| m.component == *component)
+                    .map(|m| m.glob.clone())
+                    .collect()
+            });
         p.git.component_globs.extend(globs.iter().cloned());
     }
     Ok(())
@@ -222,14 +249,28 @@ pub fn freshness(p: &Probe) -> Freshness {
         return report;
     }
     if p.git.repo.is_some() {
-        let untracked: BTreeSet<_> = p.predicted.iter().chain(p.touched.iter().flatten())
-            .filter(|c| p.git.component_tracking.get(*c).is_none_or(BTreeSet::is_empty))
-            .cloned().collect();
+        let untracked: BTreeSet<_> = p
+            .predicted
+            .iter()
+            .chain(p.touched.iter().flatten())
+            .filter(|c| {
+                p.git
+                    .component_tracking
+                    .get(*c)
+                    .is_none_or(BTreeSet::is_empty)
+            })
+            .cloned()
+            .collect();
         if !untracked.is_empty() {
             report.state = "not tracked";
-            report.reasons.push(Staleness { kind: "not tracked".into(),
-                reason: format!("components without path globs at record time: {}", untracked.into_iter().collect::<Vec<_>>().join(",")),
-                paths: vec![] });
+            report.reasons.push(Staleness {
+                kind: "not tracked".into(),
+                reason: format!(
+                    "components without path globs at record time: {}",
+                    untracked.into_iter().collect::<Vec<_>>().join(",")
+                ),
+                paths: vec![],
+            });
         }
     }
     if expired(p.git.expires.as_deref()).unwrap_or(false) {
@@ -363,7 +404,12 @@ pub fn sync(dir: &Path, p: &Probe) -> Result<()> {
     };
     let _lock = IndexLock::acquire(repo)?;
     let mut entries = index_entries(repo)?;
-    let source = p.git.ledger_id.clone().map(Ok).unwrap_or_else(|| ledger_identity(dir))?;
+    let source = p
+        .git
+        .ledger_id
+        .clone()
+        .map(Ok)
+        .unwrap_or_else(|| ledger_identity(dir))?;
     anyhow::ensure!(
         !entries
             .iter()
@@ -372,8 +418,13 @@ pub fn sync(dir: &Path, p: &Probe) -> Result<()> {
         p.shortname
     );
     // Never rewind a pin to the commit recorded before the branch acquired more work.
-    let tip = p.git.branch.as_ref().and_then(|branch|
-        probes::git_output(repo, &["rev-parse", "--verify", &format!("{branch}^{{commit}}")]).ok());
+    let tip = p.git.branch.as_ref().and_then(|branch| {
+        probes::git_output(
+            repo,
+            &["rev-parse", "--verify", &format!("{branch}^{{commit}}")],
+        )
+        .ok()
+    });
     if let Some(commit) = tip.as_ref().or(p.git.commit.as_ref()) {
         probes::git_output(
             repo,
@@ -405,7 +456,12 @@ pub fn unpin(dir: &Path, p: &Probe) -> Result<()> {
     let Some(repo) = &p.git.repo else {
         return Ok(());
     };
-    let source = p.git.ledger_id.clone().map(Ok).unwrap_or_else(|| ledger_identity(dir))?;
+    let source = p
+        .git
+        .ledger_id
+        .clone()
+        .map(Ok)
+        .unwrap_or_else(|| ledger_identity(dir))?;
     let _lock = IndexLock::acquire(repo)?;
     let mut entries = index_entries(repo)?;
     anyhow::ensure!(
@@ -430,7 +486,7 @@ pub fn unpin(dir: &Path, p: &Probe) -> Result<()> {
 pub fn guard(transaction_state: &str) -> Result<()> {
     match guard_transaction(transaction_state) {
         Ok(true) => std::process::exit(3),
-        Ok(false) => {},
+        Ok(false) => {}
         Err(error) => eprintln!("residual: probe hook unavailable: {error}; allowing transaction"),
     }
     Ok(())
@@ -466,25 +522,42 @@ fn guard_transaction(transaction_state: &str) -> Result<bool> {
             };
             // Refresh before deletion too: this retains work made before hook installation.
             let retained = probes::git_output(&repo, &["rev-parse", "--verify", &pin]);
-            let retained = if deleted_tip.is_none() || retained.as_ref().ok() == deleted_tip.as_ref() {
-                retained
-            } else {
-                probes::git_output(&repo, &["update-ref", &pin, deleted_tip.as_deref().unwrap_or_default()])
+            let retained =
+                if deleted_tip.is_none() || retained.as_ref().ok() == deleted_tip.as_ref() {
+                    retained
+                } else {
+                    probes::git_output(
+                        &repo,
+                        &[
+                            "update-ref",
+                            &pin,
+                            deleted_tip.as_deref().unwrap_or_default(),
+                        ],
+                    )
                     .and_then(|_| probes::git_output(&repo, &["rev-parse", "--verify", &pin]))
-            };
-            let aged = e.created.as_ref()
+                };
+            let aged = e
+                .created
+                .as_ref()
                 .and_then(|v| NaiveDate::parse_from_str(v, "%Y-%m-%d").ok())
                 .zip(e.max_age_days)
-                .is_some_and(|(date, days)|
-                    (Local::now().date_naive() - date).num_days() >= i64::from(days));
+                .is_some_and(|(date, days)| {
+                    (Local::now().date_naive() - date).num_days() >= i64::from(days)
+                });
             if expired(e.expires.as_deref())? || aged {
                 continue;
             }
             let retention = match retained {
-                Ok(sha) => format!("pinned commit {sha} ({})", if deleted_tip.as_ref() == Some(&sha) {
-                    "matches deleted tip"
-                } else if deleted_tip.is_none() { "deleted tip unavailable" }
-                else { "differs from deleted tip" }),
+                Ok(sha) => format!(
+                    "pinned commit {sha} ({})",
+                    if deleted_tip.as_ref() == Some(&sha) {
+                        "matches deleted tip"
+                    } else if deleted_tip.is_none() {
+                        "deleted tip unavailable"
+                    } else {
+                        "differs from deleted tip"
+                    }
+                ),
                 Err(error) => format!("commit could not be pinned: {error}"),
             };
             let quote = |value: &str| format!("'{}'", value.replace('\'', "'\\''"));
@@ -493,9 +566,14 @@ fn guard_transaction(transaction_state: &str) -> Result<bool> {
             live_deletion = true;
         }
     }
-    Ok(live_deletion && probes::git_output(&repo,
-        &["config", "--bool", "--get", "residual.probes.blockDelete"])
-        .ok().as_deref() == Some("true"))
+    Ok(live_deletion
+        && probes::git_output(
+            &repo,
+            &["config", "--bool", "--get", "residual.probes.blockDelete"],
+        )
+        .ok()
+        .as_deref()
+            == Some("true"))
 }
 pub fn install_hook(hooks: &Path) -> Result<()> {
     use std::os::unix::fs::PermissionsExt;
@@ -513,7 +591,8 @@ pub fn install_hook(hooks: &Path) -> Result<()> {
     let quote = |p: &Path| format!("'{}'", p.to_string_lossy().replace('\'', "'\\''"));
     let shell = which::which("sh")?;
     let index = common(&std::env::current_dir()?)?.join("residual-probes-index.json");
-    let body = format!(r#"#!{}
+    let body = format!(
+        r#"#!{}
 {}
 # Existing hooks retain their own exit semantics and see the same transaction input.
 if [ -x {} ]; then
@@ -544,7 +623,13 @@ status=$?
 # Only the guard's explicit live-probe refusal may abort a prepared transaction.
 [ "$1" = prepared ] && [ "$status" = 3 ] && exit 1
 exit 0
-"#, shell.display(), MARKER, quote(&before), quote(&before), quote(&index));
+"#,
+        shell.display(),
+        MARKER,
+        quote(&before),
+        quote(&before),
+        quote(&index)
+    );
     std::fs::write(&path, body)?;
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))?;
     Ok(())

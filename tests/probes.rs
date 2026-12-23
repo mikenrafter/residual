@@ -7,7 +7,9 @@ fn cli_path() -> std::ffi::OsString {
         .parent()
         .unwrap()
         .to_path_buf()];
-    paths.extend(std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()));
+    paths.extend(std::env::split_paths(
+        &std::env::var_os("PATH").unwrap_or_default(),
+    ));
     std::env::join_paths(paths).unwrap()
 }
 
@@ -927,7 +929,10 @@ fn pins_expiry_and_prune() {
 #[test]
 fn component_paths_control_staleness() {
     let dir = git_fixture();
-    ok(&dir, &["probe", "map", "--component", "db", "--glob", "db.rs"]);
+    ok(
+        &dir,
+        &["probe", "map", "--component", "db", "--glob", "db.rs"],
+    );
     add_pinned(&dir);
     fs::write(dir.path().join("unrelated.txt"), "unrelated\n").unwrap();
     git(&dir, &["add", "unrelated.txt"]);
@@ -1198,7 +1203,9 @@ fn suggestions_rank_unprobed_expired_stale_and_skip_encounters() {
         &["walk", "record", "--kind", "stressor", "--completed"],
     );
     assert!(
-        walk.contains("Recorded stressor-walk completion") && walk.contains("Suggested probes:") && walk.contains("unprobed"),
+        walk.contains("Recorded stressor-walk completion")
+            && walk.contains("Suggested probes:")
+            && walk.contains("unprobed"),
         "{walk}"
     );
 }
@@ -1484,16 +1491,46 @@ fn hook_tracks_tip_and_retains_deleted_work() {
     let dir = git_fixture();
     add_pinned(&dir);
     ok(&dir, &["generate", "hook"]);
-    let tip = git(&dir, &["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
-        "commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "probe work"]);
+    let tip = git(
+        &dir,
+        &[
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "commit-tree",
+            "HEAD^{tree}",
+            "-p",
+            "HEAD",
+            "-m",
+            "probe work",
+        ],
+    );
     git(&dir, &["update-ref", "refs/heads/throwaway", tip.trim()]);
-    assert_eq!(git(&dir, &["rev-parse", "refs/residual/probes/branch-trial"]), tip);
-    let deletion = Command::new("git").env("PATH", cli_path())
-        .args(["branch", "-D", "throwaway"]).current_dir(dir.path()).output().unwrap();
-    assert!(deletion.status.success(), "{}", String::from_utf8_lossy(&deletion.stderr));
+    assert_eq!(
+        git(&dir, &["rev-parse", "refs/residual/probes/branch-trial"]),
+        tip
+    );
+    let deletion = Command::new("git")
+        .env("PATH", cli_path())
+        .args(["branch", "-D", "throwaway"])
+        .current_dir(dir.path())
+        .output()
+        .unwrap();
+    assert!(
+        deletion.status.success(),
+        "{}",
+        String::from_utf8_lossy(&deletion.stderr)
+    );
     let warning = String::from_utf8_lossy(&deletion.stderr);
-    assert!(warning.contains(tip.trim()) && warning.contains("matches deleted tip"), "{warning}");
-    assert_eq!(git(&dir, &["rev-parse", "refs/residual/probes/branch-trial"]), tip);
+    assert!(
+        warning.contains(tip.trim()) && warning.contains("matches deleted tip"),
+        "{warning}"
+    );
+    assert_eq!(
+        git(&dir, &["rev-parse", "refs/residual/probes/branch-trial"]),
+        tip
+    );
     git(&dir, &["config", "residual.probes.blockDelete", "true"]);
     git(&dir, &["branch", "unrelated"]);
     git(&dir, &["branch", "-D", "unrelated"]);
@@ -1514,22 +1551,46 @@ fn reference_hook_errors_pass_and_empty_index_skips_binary() {
     git(&dir, &["branch", "unrelated"]);
     git(&dir, &["branch", "-D", "unrelated"]);
     let hook = fs::read_to_string(dir.path().join(".git/hooks/reference-transaction")).unwrap();
-    assert!(!hook.contains(env!("CARGO_BIN_EXE_residual")), "hook embeds a disappearing executable: {hook}");
+    assert!(
+        !hook.contains(env!("CARGO_BIN_EXE_residual")),
+        "hook embeds a disappearing executable: {hook}"
+    );
     let fakebin = dir.path().join("fakebin");
     fs::create_dir(&fakebin).unwrap();
     let fake = fakebin.join("residual");
     fs::write(&fake, "#!/bin/sh\necho called >> binary-calls\nexit 127\n").unwrap();
     fs::set_permissions(&fake, fs::Permissions::from_mode(0o755)).unwrap();
-    let path = std::env::join_paths(std::iter::once(fakebin).chain(std::env::split_paths(&cli_path()))).unwrap();
+    let path =
+        std::env::join_paths(std::iter::once(fakebin).chain(std::env::split_paths(&cli_path())))
+            .unwrap();
     fs::write(&index, "[]").unwrap();
-    let out = Command::new("git").env("PATH", &path).args(["branch", "empty-index"])
-        .current_dir(dir.path()).output().unwrap();
+    let out = Command::new("git")
+        .env("PATH", &path)
+        .args(["branch", "empty-index"])
+        .current_dir(dir.path())
+        .output()
+        .unwrap();
     assert!(out.status.success());
-    assert!(!dir.path().join("binary-calls").exists(), "empty index launched residual");
-    fs::write(&index, "[{\"shortname\":\"broken\",\"branch\":\"refs/heads/empty-index\"}]").unwrap();
-    let out = Command::new("git").env("PATH", &path).args(["branch", "-D", "empty-index"])
-        .current_dir(dir.path()).output().unwrap();
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        !dir.path().join("binary-calls").exists(),
+        "empty index launched residual"
+    );
+    fs::write(
+        &index,
+        "[{\"shortname\":\"broken\",\"branch\":\"refs/heads/empty-index\"}]",
+    )
+    .unwrap();
+    let out = Command::new("git")
+        .env("PATH", &path)
+        .args(["branch", "-D", "empty-index"])
+        .current_dir(dir.path())
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
 }
 
 // why: linked checkouts share one inline ledger and must be able to manage its pins.
@@ -1539,18 +1600,63 @@ fn linked_worktree_manages_shared_probe_identity() {
     let dir = git_fixture();
     add_pinned(&dir);
     git(&dir, &["add", "residual"]);
-    git(&dir, &["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
-        "commit", "-qm", "track ledger"]);
+    git(
+        &dir,
+        &[
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "commit",
+            "-qm",
+            "track ledger",
+        ],
+    );
     let linked = TempDir::new().unwrap();
-    git(&dir, &["worktree", "add", "-q", "-b", "linked-ledger", linked.path().to_str().unwrap()]);
-    ok(&linked, &["update", "probe", "--shortname", "branch-trial", "--notes", "linked update"]);
+    git(
+        &dir,
+        &[
+            "worktree",
+            "add",
+            "-q",
+            "-b",
+            "linked-ledger",
+            linked.path().to_str().unwrap(),
+        ],
+    );
+    ok(
+        &linked,
+        &[
+            "update",
+            "probe",
+            "--shortname",
+            "branch-trial",
+            "--notes",
+            "linked update",
+        ],
+    );
     fs::write(linked.path().join("cost.json"), "{\"files_changed\":2}").unwrap();
-    ok(&linked, &["probe", "import", "cost.json", "--shortname", "branch-trial"]);
-    ok(&linked, &["probe", "expire", "branch-trial", "--reason", "done"]);
+    ok(
+        &linked,
+        &[
+            "probe",
+            "import",
+            "cost.json",
+            "--shortname",
+            "branch-trial",
+        ],
+    );
+    ok(
+        &linked,
+        &["probe", "expire", "branch-trial", "--reason", "done"],
+    );
     ok(&linked, &["remove", "probe", "--shortname", "branch-trial"]);
     assert!(rows(&linked).is_empty());
-    let pin = Command::new("git").args(["rev-parse", "--verify", "refs/residual/probes/branch-trial"])
-        .current_dir(dir.path()).output().unwrap();
+    let pin = Command::new("git")
+        .args(["rev-parse", "--verify", "refs/residual/probes/branch-trial"])
+        .current_dir(dir.path())
+        .output()
+        .unwrap();
     assert!(!pin.status.success());
 }
 
@@ -1560,23 +1666,61 @@ fn linked_worktree_manages_shared_probe_identity() {
 fn default_system_ref_tracks_source_branch() {
     let dir = git_fixture();
     let source = git(&dir, &["symbolic-ref", "HEAD"]);
-    ok(&dir, &["probe", "map", "--component", "api", "--glob", "app.rs"]);
-    ok(&dir, &["probe", "map", "--component", "db", "--glob", "db.rs"]);
+    ok(
+        &dir,
+        &["probe", "map", "--component", "api", "--glob", "app.rs"],
+    );
+    ok(
+        &dir,
+        &["probe", "map", "--component", "db", "--glob", "db.rs"],
+    );
     git(&dir, &["checkout", "-q", "throwaway"]);
-    ok(&dir, &["add", "probe", "--shortname", "source-check", "--stressor", "shift", "--system", "pilot",
-        "--git-ref", "throwaway", "--break-condition", "fail"]);
+    ok(
+        &dir,
+        &[
+            "add",
+            "probe",
+            "--shortname",
+            "source-check",
+            "--stressor",
+            "shift",
+            "--system",
+            "pilot",
+            "--git-ref",
+            "throwaway",
+            "--break-condition",
+            "fail",
+        ],
+    );
     assert_eq!(rows(&dir)[0]["git"]["system_ref"], source.trim());
     fs::write(dir.path().join("app.rs"), "probe work\n").unwrap();
     git(&dir, &["add", "app.rs"]);
-    git(&dir, &["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "experiment"]);
+    git(
+        &dir,
+        &[
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "commit",
+            "-qm",
+            "experiment",
+        ],
+    );
     assert_eq!(rows(&dir)[0]["state"], "live");
     git(&dir, &["checkout", "-q", "--detach", source.trim()]);
     git(&dir, &["branch", "-D", "throwaway"]);
     assert_eq!(rows(&dir)[0]["state"], "live");
     git(&dir, &["update-ref", "-d", source.trim()]);
     let text = ok(&dir, &["list", "probes"]);
-    assert!(text.contains("system ref") && text.contains("unavailable"), "{text}");
-    assert!(!text.contains("fatal:") && !text.contains("bad revision"), "{text}");
+    assert!(
+        text.contains("system ref") && text.contains("unavailable"),
+        "{text}"
+    );
+    assert!(
+        !text.contains("fatal:") && !text.contains("bad revision"),
+        "{text}"
+    );
 }
 
 // why: missing path coverage is unknown evidence, even if a glob is added after a run.
@@ -1586,11 +1730,30 @@ fn missing_component_globs_remain_untracked() {
     let dir = git_fixture();
     add_pinned(&dir);
     let text = ok(&dir, &["list", "probes"]);
-    assert!(text.contains("not tracked") && text.contains("db"), "{text}");
-    ok(&dir, &["probe", "map", "--component", "db", "--glob", "db.rs"]);
-    ok(&dir, &["update", "probe", "--shortname", "branch-trial", "--notes", "new mapping is not a rerun"]);
+    assert!(
+        text.contains("not tracked") && text.contains("db"),
+        "{text}"
+    );
+    ok(
+        &dir,
+        &["probe", "map", "--component", "db", "--glob", "db.rs"],
+    );
+    ok(
+        &dir,
+        &[
+            "update",
+            "probe",
+            "--shortname",
+            "branch-trial",
+            "--notes",
+            "new mapping is not a rerun",
+        ],
+    );
     let text = ok(&dir, &["list", "probes"]);
-    assert!(text.contains("not tracked") && text.contains("db"), "{text}");
+    assert!(
+        text.contains("not tracked") && text.contains("db"),
+        "{text}"
+    );
 }
 
 // why: a pending real-work record contains no result capable of satisfying a stressor.
@@ -1598,11 +1761,42 @@ fn missing_component_globs_remain_untracked() {
 #[test]
 fn pending_encounter_does_not_satisfy_suggestions() {
     let dir = fixture();
-    ok(&dir, &["add", "evidence", "--kind", "encounter", "--shortname", "pending-real", "--stressor", "shift",
-        "--system", "pilot", "--work-ref", "BASE..HEAD", "--development-style", "structural"]);
+    ok(
+        &dir,
+        &[
+            "add",
+            "evidence",
+            "--kind",
+            "encounter",
+            "--shortname",
+            "pending-real",
+            "--stressor",
+            "shift",
+            "--system",
+            "pilot",
+            "--work-ref",
+            "BASE..HEAD",
+            "--development-style",
+            "structural",
+        ],
+    );
     let text = ok(&dir, &["probe", "suggest", "--system", "pilot"]);
-    assert!(text.contains("shift\tpilot\t") && text.contains("awaiting observation"), "{text}");
-    ok(&dir, &["update", "evidence", "--shortname", "pending-real", "--observed-empty", "--verdict", "survives"]);
+    assert!(
+        text.contains("shift\tpilot\t") && text.contains("awaiting observation"),
+        "{text}"
+    );
+    ok(
+        &dir,
+        &[
+            "update",
+            "evidence",
+            "--shortname",
+            "pending-real",
+            "--observed-empty",
+            "--verdict",
+            "survives",
+        ],
+    );
     assert!(ok(&dir, &["probe", "suggest", "--system", "pilot"]).is_empty());
 }
 
@@ -1612,15 +1806,31 @@ fn pending_encounter_does_not_satisfy_suggestions() {
 fn prune_requires_acknowledging_unresolved_mapping() {
     let dir = fixture();
     add(&dir, "unresolved", "pilot");
-    ok(&dir, &["update", "probe", "--shortname", "unresolved", "--touched-component", "cache"]);
+    ok(
+        &dir,
+        &[
+            "update",
+            "probe",
+            "--shortname",
+            "unresolved",
+            "--touched-component",
+            "cache",
+        ],
+    );
     ok(&dir, &["probe", "expire", "unresolved", "--reason", "old"]);
     let text = ok(&dir, &["probe", "prune"]);
-    assert!(text.contains("unresolved mapping misses: cache") && text.contains("hyperliminal"), "{text}");
+    assert!(
+        text.contains("unresolved mapping misses: cache") && text.contains("hyperliminal"),
+        "{text}"
+    );
     let before = fs::read(dir.path().join("residual/probes.csv")).unwrap();
     let refusal = run(&dir, &["probe", "prune", "--apply"]);
     assert!(!refusal.status.success());
     assert!(String::from_utf8_lossy(&refusal.stderr).contains("--force"));
-    assert_eq!(fs::read(dir.path().join("residual/probes.csv")).unwrap(), before);
+    assert_eq!(
+        fs::read(dir.path().join("residual/probes.csv")).unwrap(),
+        before
+    );
     ok(&dir, &["probe", "prune", "--apply", "--force"]);
     assert!(rows(&dir).is_empty());
 }
@@ -1632,28 +1842,84 @@ fn import_checks_provenance_and_replaces_observation() {
     let dir = git_fixture();
     add_pinned(&dir);
     let base = git(&dir, &["rev-parse", "HEAD"]);
-    let tip = git(&dir, &["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
-        "commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "measured work"]);
+    let tip = git(
+        &dir,
+        &[
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "commit-tree",
+            "HEAD^{tree}",
+            "-p",
+            "HEAD",
+            "-m",
+            "measured work",
+        ],
+    );
     git(&dir, &["update-ref", "refs/heads/throwaway", tip.trim()]);
     let report = dir.path().join("provenance.json");
     let payload = serde_json::json!({"schema":1,"repo":dir.path(),"base":base.trim(),"head":tip.trim(),"diff":"merge-base",
         "files_changed":10,"paths":["app.rs"],"modules":["."],"signatures":["app.rs:main"]});
     fs::write(&report, payload.to_string()).unwrap();
-    ok(&dir, &["probe", "import", report.to_str().unwrap(), "--shortname", "branch-trial"]);
+    ok(
+        &dir,
+        &[
+            "probe",
+            "import",
+            report.to_str().unwrap(),
+            "--shortname",
+            "branch-trial",
+        ],
+    );
     assert_eq!(rows(&dir)[0]["report_head"], tip.trim());
     assert_eq!(rows(&dir)[0]["report_base"], base.trim());
-    assert_eq!(git(&dir, &["rev-parse", "refs/residual/probes/branch-trial"]), tip);
+    assert_eq!(
+        git(&dir, &["rev-parse", "refs/residual/probes/branch-trial"]),
+        tip
+    );
     let before = fs::read(dir.path().join("residual/probes.csv")).unwrap();
     let mut wrong = payload.clone();
     wrong["head"] = serde_json::Value::String("f".repeat(40));
     fs::write(&report, wrong.to_string()).unwrap();
-    let refusal = run(&dir, &["probe", "import", report.to_str().unwrap(), "--shortname", "branch-trial"]);
+    let refusal = run(
+        &dir,
+        &[
+            "probe",
+            "import",
+            report.to_str().unwrap(),
+            "--shortname",
+            "branch-trial",
+        ],
+    );
     assert!(!refusal.status.success());
     assert!(String::from_utf8_lossy(&refusal.stderr).contains("--force"));
-    assert_eq!(fs::read(dir.path().join("residual/probes.csv")).unwrap(), before);
-    ok(&dir, &["probe", "import", report.to_str().unwrap(), "--shortname", "branch-trial", "--force"]);
+    assert_eq!(
+        fs::read(dir.path().join("residual/probes.csv")).unwrap(),
+        before
+    );
+    ok(
+        &dir,
+        &[
+            "probe",
+            "import",
+            report.to_str().unwrap(),
+            "--shortname",
+            "branch-trial",
+            "--force",
+        ],
+    );
     fs::write(&report, "{\"paths\":[]}").unwrap();
-    ok(&dir, &["probe", "import", report.to_str().unwrap(), "--shortname", "branch-trial"]);
+    ok(
+        &dir,
+        &[
+            "probe",
+            "import",
+            report.to_str().unwrap(),
+            "--shortname",
+            "branch-trial",
+        ],
+    );
     let row = rows(&dir).remove(0);
     assert!(row["cost"]["files_changed"].is_null());
     assert!(row["signatures"].is_null());
@@ -1671,18 +1937,55 @@ fn suggestions_use_policy_and_uncaptured_bounds_history() {
     text.push_str("\n[probes]\ndefault_system = \"design:primary\"\n");
     fs::write(&config, text).unwrap();
     let suggestions = ok(&dir, &["probe", "suggest"]);
-    assert!(suggestions.contains("shift\tdesign:primary\t"), "{suggestions}");
+    assert!(
+        suggestions.contains("shift\tdesign:primary\t"),
+        "{suggestions}"
+    );
     let tree = git(&dir, &["rev-parse", "HEAD^{tree}"]);
-    let old = git(&dir, &["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit-tree",
-        tree.trim(), "-p", "HEAD", "-m", "shift - old work"]);
+    let old = git(
+        &dir,
+        &[
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "commit-tree",
+            tree.trim(),
+            "-p",
+            "HEAD",
+            "-m",
+            "shift - old work",
+        ],
+    );
     let mut parent = old.trim().to_owned();
     for _ in 0..256 {
-        parent = git(&dir, &["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit-tree",
-            tree.trim(), "-p", &parent, "-m", "ordinary work"]).trim().to_owned();
+        parent = git(
+            &dir,
+            &[
+                "-c",
+                "user.name=Fixture",
+                "-c",
+                "user.email=fixture@example.invalid",
+                "commit-tree",
+                tree.trim(),
+                "-p",
+                &parent,
+                "-m",
+                "ordinary work",
+            ],
+        )
+        .trim()
+        .to_owned();
     }
     git(&dir, &["update-ref", "HEAD", &parent]);
     let text = ok(&dir, &["evidence", "uncaptured"]);
-    assert!(!text.contains(old.trim()), "default capture scanned beyond 256 commits: {text}");
+    assert!(
+        !text.contains(old.trim()),
+        "default capture scanned beyond 256 commits: {text}"
+    );
     let text = ok(&dir, &["evidence", "uncaptured", "--range", "HEAD"]);
-    assert!(text.contains(old.trim()), "explicit range omitted old force subject: {text}");
+    assert!(
+        text.contains(old.trim()),
+        "explicit range omitted old force subject: {text}"
+    );
 }

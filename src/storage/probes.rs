@@ -563,7 +563,15 @@ pub fn save(dir: &Path, args: ProbeArgs, adding: bool) -> Result<()> {
     }
     write(dir, &probes)?;
     if adding {
-        println!("Added {} {}", if args.approach == Some(Approach::Encounter) { "encounter" } else { "probe" }, args.shortname);
+        println!(
+            "Added {} {}",
+            if args.approach == Some(Approach::Encounter) {
+                "encounter"
+            } else {
+                "probe"
+            },
+            args.shortname
+        );
     }
     Ok(())
 }
@@ -684,11 +692,23 @@ pub fn import(dir: &Path, name: &str, report: &Path, force: bool) -> Result<()> 
         .iter_mut()
         .find(|p| p.shortname == name)
         .context("evidence not found; use list probes")?;
-    anyhow::ensure!(report.diff.as_deref().is_none_or(|v| v == "merge-base"),
-        "report diff must be merge-base");
+    anyhow::ensure!(
+        report.diff.as_deref().is_none_or(|v| v == "merge-base"),
+        "report diff must be merge-base"
+    );
     if let Some(head) = &report.head {
-        let tip = p.git.repo.as_ref().zip(p.git.branch.as_ref()).and_then(|(repo, branch)|
-            git_output(repo, &["rev-parse", "--verify", &format!("{branch}^{{commit}}")]).ok());
+        let tip = p
+            .git
+            .repo
+            .as_ref()
+            .zip(p.git.branch.as_ref())
+            .and_then(|(repo, branch)| {
+                git_output(
+                    repo,
+                    &["rev-parse", "--verify", &format!("{branch}^{{commit}}")],
+                )
+                .ok()
+            });
         anyhow::ensure!(force || p.git.commit.as_ref() == Some(head) || tip.as_ref() == Some(head),
             "report head {head} does not match evidence {} recorded commit or branch tip; use --force to acknowledge this mismatch",
             p.shortname);
@@ -711,8 +731,10 @@ pub fn import(dir: &Path, name: &str, report: &Path, force: bool) -> Result<()> 
         touched.extend(modules);
         p.touched = Some(touched);
         p.unmapped_paths = unmatched_paths;
-        p.unmapped_modules = unmatched_modules.into_iter()
-            .filter(|module| !module_covered_by_paths(p, module)).collect();
+        p.unmapped_modules = unmatched_modules
+            .into_iter()
+            .filter(|module| !module_covered_by_paths(p, module))
+            .collect();
     }
     super::probe_git::prepare(dir, p, None, None, None, None)?;
     super::probe_git::sync(dir, p)?;
@@ -848,12 +870,22 @@ pub fn warnings(dir: &Path) -> Result<Vec<String>> {
         }
     });
     for p in all.into_iter().filter(|p| !p.superseded) {
-        let kind = if p.approach == Approach::Encounter { "encounter" } else { "probe" };
+        let kind = if p.approach == Approach::Encounter {
+            "encounter"
+        } else {
+            "probe"
+        };
         let freshness = super::probe_git::freshness(&p);
         for reason in freshness.reasons {
-            let state = if freshness.state == reason.kind { reason.kind.clone() }
-                else { format!("{} / {}", freshness.state, reason.kind) };
-            warnings.push(format!("{kind} {}: {}: {}", p.shortname, state, reason.reason));
+            let state = if freshness.state == reason.kind {
+                reason.kind.clone()
+            } else {
+                format!("{} / {}", freshness.state, reason.kind)
+            };
+            warnings.push(format!(
+                "{kind} {}: {}: {}",
+                p.shortname, state, reason.reason
+            ));
         }
         if p.approach != Approach::Encounter
             && (p.model.as_ref().is_none_or(|v| v.trim().is_empty())
@@ -934,7 +966,12 @@ pub fn run(cfg: &crate::config::Config, op: ProbeOp) -> Result<()> {
         return Ok(());
     }
     if let ProbeOp::Suggest { max, system } = op {
-        return suggest(&super::metadata_dir(cfg)?, system.as_deref(), max, &cfg.config_path);
+        return suggest(
+            &super::metadata_dir(cfg)?,
+            system.as_deref(),
+            max,
+            &cfg.config_path,
+        );
     }
     if let ProbeOp::Prune { apply: false, .. } = op {
         return prune(&super::metadata_dir(cfg)?, false, false);
@@ -962,7 +999,9 @@ pub fn run(cfg: &crate::config::Config, op: ProbeOp) -> Result<()> {
         ProbeOp::Suggest { .. } => bail!("suggestions are read-only"),
         ProbeOp::Guard { .. } => bail!("guard is dispatched before metadata loading"),
         ProbeOp::Import {
-            json, shortname, force
+            json,
+            shortname,
+            force,
         } => import(&dir, &shortname, &json, force)?,
         ProbeOp::Map {
             component, glob, ..
@@ -1005,11 +1044,19 @@ pub fn suggest_evidence(cfg: &crate::config::Config, op: EvidenceOp) -> Result<(
             }
         }
     }
-    let patterns = forces.iter().map(|stressor| {
-        regex::Regex::new(&format!(r"(^|[^a-zA-Z0-9_-]){}($|[^a-zA-Z0-9_-])", regex::escape(&stressor.shortname)))
-    }).collect::<std::result::Result<Vec<_>, _>>()?;
+    let patterns = forces
+        .iter()
+        .map(|stressor| {
+            regex::Regex::new(&format!(
+                r"(^|[^a-zA-Z0-9_-]){}($|[^a-zA-Z0-9_-])",
+                regex::escape(&stressor.shortname)
+            ))
+        })
+        .collect::<std::result::Result<Vec<_>, _>>()?;
     let mut args = vec!["log", "--format=%H%x09%s"];
-    if range.is_none() { args.push("--max-count=256"); }
+    if range.is_none() {
+        args.push("--max-count=256");
+    }
     args.extend([range.as_deref().unwrap_or("HEAD"), "--"]);
     let log = git_output(&cfg.repo_root, &args)?;
     for line in log.lines() {
@@ -1065,18 +1112,30 @@ fn expire(dir: &Path, name: &str, reason: &str) -> Result<()> {
 }
 fn unresolved_misses(dir: &Path, p: &Probe) -> Result<BTreeSet<String>> {
     let current = prediction(dir, &p.stressor_id)?;
-    Ok(p.mapping().map(|m| m.misses.difference(&current).cloned().collect()).unwrap_or_default())
+    Ok(p.mapping()
+        .map(|m| m.misses.difference(&current).cloned().collect())
+        .unwrap_or_default())
 }
 fn prune(dir: &Path, apply: bool, force: bool) -> Result<()> {
     let probes = load(dir)?;
     // Preflight the whole operation before removing any pins or records.
     let mut blocked = Vec::new();
     for p in &probes {
-        if super::probe_git::state(p)? != "expired" { continue; }
+        if super::probe_git::state(p)? != "expired" {
+            continue;
+        }
         let misses = unresolved_misses(dir, p)?;
-        println!("{} {}", if apply { "Prune" } else { "Would prune" }, p.shortname);
+        println!(
+            "{} {}",
+            if apply { "Prune" } else { "Would prune" },
+            p.shortname
+        );
         if !misses.is_empty() {
-            println!("  unresolved mapping misses: {}; possible hyperliminal coupling: {}", names(&misses), names(&misses));
+            println!(
+                "  unresolved mapping misses: {}; possible hyperliminal coupling: {}",
+                names(&misses),
+                names(&misses)
+            );
             blocked.push(p.shortname.clone());
         }
     }
@@ -1088,7 +1147,9 @@ fn prune(dir: &Path, apply: bool, force: bool) -> Result<()> {
             if super::probe_git::state(&p)? == "expired" {
                 super::probe_git::unpin(dir, &p)?;
                 println!("Pruned {}", p.shortname);
-            } else { keep.push(p); }
+            } else {
+                keep.push(p);
+            }
         }
         write(dir, &keep)?;
     }
@@ -1122,8 +1183,10 @@ pub fn suggest(dir: &Path, system: Option<&str>, max: usize, config_path: &Path)
                 .cloned()
                 .collect::<BTreeSet<_>>()
                 .len();
-            if runs.iter().any(|p| p.approach == Approach::Encounter
-                && (p.touched.is_some() || p.verdict.is_some())) && misses == 0 {
+            if runs.iter().any(|p| {
+                p.approach == Approach::Encounter && (p.touched.is_some() || p.verdict.is_some())
+            }) && misses == 0
+            {
                 continue;
             }
             let mut inputs = Vec::new();
@@ -1148,8 +1211,10 @@ pub fn suggest(dir: &Path, system: Option<&str>, max: usize, config_path: &Path)
                 .chain(std::iter::once(stressor.attractor_id.clone()))
                 .collect::<BTreeSet<_>>()
                 .len();
-            let pending_encounter = !runs.is_empty() && runs.iter().all(|p|
-                p.approach == Approach::Encounter && p.touched.is_none() && p.verdict.is_none());
+            let pending_encounter = !runs.is_empty()
+                && runs.iter().all(|p| {
+                    p.approach == Approach::Encounter && p.touched.is_none() && p.verdict.is_none()
+                });
             let base = if pending_encounter {
                 inputs.push("encounter awaiting observation or verdict".to_owned());
                 100
