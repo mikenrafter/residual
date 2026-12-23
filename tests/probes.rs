@@ -2122,3 +2122,38 @@ fn suggestions_use_policy_and_uncaptured_bounds_history() {
         "explicit range omitted old force subject: {text}"
     );
 }
+
+// why: separate ledger repositories may retain experiments in one shared probe repository.
+// catches: a relative-only identity lets a second ledger overwrite another ledger's probe pin.
+#[test]
+fn separate_ledgers_cannot_claim_a_shared_repository_pin() {
+    let repository = git_fixture();
+    let first = git_fixture();
+    let second = git_fixture();
+    let args = [
+        "add",
+        "probe",
+        "--shortname",
+        "shared-name",
+        "--stressor",
+        "shift",
+        "--system",
+        "pilot",
+        "--repo",
+        repository.path().to_str().unwrap(),
+        "--git-ref",
+        "throwaway",
+        "--break-condition",
+        "fail",
+    ];
+    ok(&first, &args);
+    let mut second_args = args.to_vec();
+    second_args.extend(["--model", "fixture-model", "--effort", "high"]);
+    let out = run(&second, &second_args);
+    assert!(
+        !out.status.success(),
+        "a separate ledger claimed an existing pin"
+    );
+    assert!(String::from_utf8_lossy(&out.stderr).contains("another ledger"));
+    assert!(rows(&second).is_empty());
+}
