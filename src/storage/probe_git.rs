@@ -330,7 +330,10 @@ pub fn sync(dir: &Path, p: &Probe) -> Result<()> {
         "probe shortname '{}' is already retained by another ledger in this repo",
         p.shortname
     );
-    if let Some(commit) = &p.git.commit {
+    // Never rewind a pin to the commit recorded before the branch acquired more work.
+    let tip = p.git.branch.as_ref().and_then(|branch|
+        probes::git_output(repo, &["rev-parse", "--verify", &format!("{branch}^{{commit}}")]).ok());
+    if let Some(commit) = tip.as_ref().or(p.git.commit.as_ref()) {
         probes::git_output(
             repo,
             &[
@@ -381,54 +384,77 @@ pub fn unpin(dir: &Path, p: &Probe) -> Result<()> {
     entries.retain(|e| !(e.shortname == p.shortname && owns_entry(e, &source)));
     write_index(repo, &entries)
 }
+/// The dispatcher reserves exit 3 for a confirmed live-branch deletion in block mode.
+/// All operational failures are warnings: Git must remain usable after upgrades or corruption.
 pub fn guard(transaction_state: &str) -> Result<()> {
-    if transaction_state != "prepared" {
-        return Ok(());
+    match guard_transaction(transaction_state) {
+        Ok(true) => std::process::exit(3),
+        Ok(false) => {},
+        Err(error) => eprintln!("residual: probe hook unavailable: {error}; allowing transaction"),
+    }
+    Ok(())
+}
+fn guard_transaction(transaction_state: &str) -> Result<bool> {
+    if !matches!(transaction_state, "prepared" | "committed") {
+        return Ok(false);
     }
     let repo = std::env::current_dir()?;
     let entries = index_entries(&repo)?;
-    if entries.is_empty() {
-        return Ok(());
-    }
     let mut input = String::new();
     std::io::stdin().read_to_string(&mut input)?;
-    let mut warned = false;
+    let mut live_deletion = false;
     for line in input.lines() {
         let fields: Vec<_> = line.split_whitespace().collect();
-        if fields.len() != 3 || fields[1].is_empty() || !fields[1].bytes().all(|c| c == b'0') {
+        if fields.len() != 3 || !fields[2].starts_with("refs/heads/") {
             continue;
         }
-        for e in &entries {
-            if e.branch == fields[2]
-                && !expired(e.expires.as_deref())?
-                && !e
-                    .created
-                    .as_ref()
-                    .and_then(|v| NaiveDate::parse_from_str(v, "%Y-%m-%d").ok())
-                    .zip(e.max_age_days)
-                    .is_some_and(|(date, days)| {
-                        (Local::now().date_naive() - date).num_days() >= i64::from(days)
-                    })
-            {
-                let quote = |value: &str| format!("'{}'", value.replace('\'', "'\\''"));
-                let directory = e.command_dir.as_deref().unwrap_or(Path::new("."));
-                eprintln!("residual: branch {} is used by live probe {}; retained commit is pinned. Expire it with: cd {} && residual probe expire {} --reason REASON", e.branch, e.shortname, quote(&directory.to_string_lossy()), quote(&e.shortname));
-                warned = true;
+        let deleting = !fields[1].is_empty() && fields[1].bytes().all(|c| c == b'0');
+        for e in entries.iter().filter(|e| e.branch == fields[2]) {
+            let pin = format!("refs/residual/probes/{}", e.shortname);
+            if transaction_state == "committed" && !deleting {
+                probes::git_output(&repo, &["update-ref", &pin, fields[1]])?;
             }
+            if transaction_state != "prepared" || !deleting {
+                continue;
+            }
+            // Unconditional deletes can report an all-zero old OID (Git 2.55).
+            let deleted_tip = if fields[0].bytes().all(|c| c == b'0') {
+                probes::git_output(&repo, &["rev-parse", "--verify", fields[2]]).ok()
+            } else {
+                Some(fields[0].to_owned())
+            };
+            // Refresh before deletion too: this retains work made before hook installation.
+            let retained = probes::git_output(&repo, &["rev-parse", "--verify", &pin]);
+            let retained = if deleted_tip.is_none() || retained.as_ref().ok() == deleted_tip.as_ref() {
+                retained
+            } else {
+                probes::git_output(&repo, &["update-ref", &pin, deleted_tip.as_deref().unwrap_or_default()])
+                    .and_then(|_| probes::git_output(&repo, &["rev-parse", "--verify", &pin]))
+            };
+            let aged = e.created.as_ref()
+                .and_then(|v| NaiveDate::parse_from_str(v, "%Y-%m-%d").ok())
+                .zip(e.max_age_days)
+                .is_some_and(|(date, days)|
+                    (Local::now().date_naive() - date).num_days() >= i64::from(days));
+            if expired(e.expires.as_deref())? || aged {
+                continue;
+            }
+            let retention = match retained {
+                Ok(sha) => format!("pinned commit {sha} ({})", if deleted_tip.as_ref() == Some(&sha) {
+                    "matches deleted tip"
+                } else if deleted_tip.is_none() { "deleted tip unavailable" }
+                else { "differs from deleted tip" }),
+                Err(error) => format!("commit could not be pinned: {error}"),
+            };
+            let quote = |value: &str| format!("'{}'", value.replace('\'', "'\\''"));
+            let directory = e.command_dir.as_deref().unwrap_or(Path::new("."));
+            eprintln!("residual: branch {} is used by live probe {}; {}. Expire it with: cd {} && residual probe expire {} --reason REASON", e.branch, e.shortname, retention, quote(&directory.to_string_lossy()), quote(&e.shortname));
+            live_deletion = true;
         }
     }
-    if warned
-        && probes::git_output(
-            &repo,
-            &["config", "--bool", "--get", "residual.probes.blockDelete"],
-        )
-        .ok()
-        .as_deref()
-            == Some("true")
-    {
-        anyhow::bail!("live probe branch deletion blocked by residual.probes.blockDelete")
-    }
-    Ok(())
+    Ok(live_deletion && probes::git_output(&repo,
+        &["config", "--bool", "--get", "residual.probes.blockDelete"])
+        .ok().as_deref() == Some("true"))
 }
 pub fn install_hook(hooks: &Path) -> Result<()> {
     use std::os::unix::fs::PermissionsExt;
@@ -443,10 +469,41 @@ pub fn install_hook(hooks: &Path) -> Result<()> {
         );
         std::fs::rename(&path, &before)?;
     }
-    let executable = std::env::current_exe()?;
     let quote = |p: &Path| format!("'{}'", p.to_string_lossy().replace('\'', "'\\''"));
     let shell = which::which("sh")?;
-    let body = format!("#!{}\n{}\ninput=$(mktemp) || exit 1\ntrap 'rm -f \"$input\"' EXIT HUP INT TERM\ncat > \"$input\"\nif [ -x {} ]; then\n  {} \"$@\" < \"$input\" || exit $?\nfi\n{} probe guard \"$1\" < \"$input\"\n", shell.display(), MARKER, quote(&before), quote(&before), quote(&executable));
+    let index = common(&std::env::current_dir()?)?.join("residual-probes-index.json");
+    let body = format!(r#"#!{}
+{}
+# Existing hooks retain their own exit semantics and see the same transaction input.
+if [ -x {} ]; then
+  input_file=$(mktemp) || exit 0
+  trap 'rm -f "$input_file"' EXIT HUP INT TERM
+  cat > "$input_file" || exit 0
+  {} "$@" < "$input_file" || exit $?
+  input=$(cat "$input_file") || exit 0
+else
+  case "$1" in prepared|committed) ;; *) exit 0 ;; esac
+  input=$(cat) || exit 0
+fi
+case "$1" in prepared|committed) ;; *) exit 0 ;; esac
+# Read the small index once; ordinary Git operations never start residual.
+index=$(cat {} 2>/dev/null) || exit 0
+case "$index" in *'"branch":'*) ;; *) exit 0 ;; esac
+relevant=false
+while read -r old new ref; do
+  case "$ref" in refs/heads/*) ;; *) continue ;; esac
+  case "$new" in *[!0]*|"") ;; *) relevant=true; break ;; esac
+  case "$index" in *"\"branch\":\"$ref\""*) relevant=true; break ;; esac
+done <<EOF
+$input
+EOF
+[ "$relevant" = true ] || exit 0
+printf '%s\n' "$input" | residual probe guard "$1"
+status=$?
+# Only the guard's explicit live-probe refusal may abort a prepared transaction.
+[ "$1" = prepared ] && [ "$status" = 3 ] && exit 1
+exit 0
+"#, shell.display(), MARKER, quote(&before), quote(&before), quote(&index));
     std::fs::write(&path, body)?;
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))?;
     Ok(())
