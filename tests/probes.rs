@@ -3443,3 +3443,82 @@ fn followup_delete_timeout_keeps_cause_without_amend_recovery() {
     assert!(error.contains("probe index busy"), "{error}");
     assert!(!error.contains("pin was not updated"), "{error}");
 }
+
+// why: Git can store registered worktree backlinks relative to their admin directory.
+// catches: an unavailable relative-path checkout retaining HEAD on the renamed branch's old name.
+#[test]
+fn relative_worktree_backlink_updates_offline_head() {
+    let dir = git_fixture();
+    add_pinned(&dir);
+    ok(&dir, &["generate", "hook"]);
+    let linked = dir.path().join("relative");
+    git(
+        &dir,
+        &[
+            "worktree",
+            "add",
+            "--relative-paths",
+            "-q",
+            linked.to_str().unwrap(),
+            "throwaway",
+        ],
+    );
+    let admin = git(
+        &dir,
+        &[
+            "-C",
+            linked.to_str().unwrap(),
+            "rev-parse",
+            "--absolute-git-dir",
+        ],
+    );
+    let admin = std::path::Path::new(admin.trim());
+    assert!(
+        std::path::Path::new(fs::read_to_string(admin.join("gitdir")).unwrap().trim())
+            .is_relative()
+    );
+    fs::remove_dir_all(&linked).unwrap();
+    ok(&dir, &["probe", "rename", "branch-trial", "probe/after"]);
+    assert_eq!(
+        fs::read_to_string(admin.join("HEAD")).unwrap().trim(),
+        "ref: refs/heads/probe/after"
+    );
+}
+
+// why: relative metadata must preserve rebase protection even when the checkout is absent.
+// catches: the rebase preflight silently warning and proceeding through a relative backlink.
+#[test]
+fn relative_worktree_backlink_preserves_offline_rebase_check() {
+    let dir = git_fixture();
+    add_pinned(&dir);
+    ok(&dir, &["generate", "hook"]);
+    let linked = dir.path().join("relative");
+    git(
+        &dir,
+        &[
+            "worktree",
+            "add",
+            "--relative-paths",
+            "-q",
+            linked.to_str().unwrap(),
+            "throwaway",
+        ],
+    );
+    let admin = git(
+        &dir,
+        &[
+            "-C",
+            linked.to_str().unwrap(),
+            "rev-parse",
+            "--absolute-git-dir",
+        ],
+    );
+    let state = std::path::Path::new(admin.trim()).join("rebase-merge");
+    fs::create_dir(&state).unwrap();
+    fs::write(state.join("head-name"), "refs/heads/throwaway\n").unwrap();
+    fs::remove_dir_all(&linked).unwrap();
+    let out = run(&dir, &["probe", "rename", "branch-trial", "probe/after"]);
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("rebase"));
+    git(&dir, &["show-ref", "--verify", "refs/heads/throwaway"]);
+}
