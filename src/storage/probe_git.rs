@@ -747,11 +747,12 @@ fn guard_transaction(transaction_state: &str) -> Result<bool> {
             .filter(|e| e.branch == fields[2] && live(e))
         {
             let pin = format!("refs/residual/probes/{}", e.shortname);
-            if transaction_state == "committed" && !deleting {
-                if !protected_ref(&repo, e.system_ref.as_deref(), fields[2]) {
-                    if let Some(commit) = safe_tip(&repo, &e.shortname, Some(fields[1].into())) {
-                        probes::git_output(&repo, &["update-ref", &pin, &commit])?;
-                    }
+            if transaction_state == "committed"
+                && !deleting
+                && !protected_ref(&repo, e.system_ref.as_deref(), fields[2])
+            {
+                if let Some(commit) = safe_tip(&repo, &e.shortname, Some(fields[1].into())) {
+                    probes::git_output(&repo, &["update-ref", &pin, &commit])?;
                 }
             }
             if transaction_state != "prepared" || !deleting {
