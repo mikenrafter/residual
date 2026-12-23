@@ -5,7 +5,11 @@ fn run(dir: &TempDir, args: &[&str]) -> std::process::Output {
     Command::new(env!("CARGO_BIN_EXE_residual")).args(args).current_dir(dir.path()).output().unwrap()
 }
 fn ok(dir: &TempDir, args: &[&str]) -> String {
-    let out = run(dir, args);
+    let mut args = args.to_vec();
+    if args.first() == Some(&"add") && matches!(args.get(1), Some(&"probe" | &"evidence")) {
+        args.extend(["--model", "fixture-model", "--effort", "high"]);
+    }
+    let out = run(dir, &args);
     assert!(out.status.success(), "{args:?}: {}", String::from_utf8_lossy(&out.stderr));
     String::from_utf8(out.stdout).unwrap()
 }
@@ -106,7 +110,7 @@ fn compare_mapping_and_cost_golden() {
     add(&dir, "second", "design:split");
     ok(&dir, &["update", "probe", "--shortname", "first", "--touched-component", "cache", "--files-changed", "7"]);
     ok(&dir, &["update", "probe", "--shortname", "second", "--touched-component", "api", "--files-changed", "2"]);
-    assert_eq!(ok(&dir, &["probe", "compare", "shift"]), "system\tprobe\tapproach\thits\tmisses\tover-coupling\tunmapped-paths\tfiles_changed\tmodules_touched\tsignatures_changed\towners_crossed\ttests_broken\tverdict\ndesign:split\tsecond\tblind\tapi\t-\tdb\t-\t2\t?\t?\t?\t?\tpending\npilot\tfirst\tblind\t-\tcache\tapi,db\t-\t7\t?\t?\t?\t?\tpending\n");
+    assert_eq!(ok(&dir, &["probe", "compare", "shift"]), "system\tprobe\tapproach\thits\tmisses\tover-coupling\tunmapped-paths\tfiles_changed\tmodules_touched\tsignatures_changed\towners_crossed\ttests_broken\tverdict\tstate\tfreshness-reasons\ndesign:split\tsecond\tblind\tapi\t-\tdb\t-\t2\t?\t?\t?\t?\tpending\tlive\t\npilot\tfirst\tblind\t-\tcache\tapi,db\t-\t7\t?\t?\t?\t?\tpending\tlive\t\n");
 }
 
 // why: invalid references or a post-verdict condition rewrite would corrupt the evidence.
@@ -166,7 +170,7 @@ fn encounters_rank_first_and_signal_cross_stressor_coupling() {
     assert!(comparison.lines().nth(1).unwrap().starts_with("pilot\treal\tencounter\t"), "{comparison}");
     let warnings = ok(&dir, &["verify", "all"]);
     assert!(warnings.contains("possible hyperliminal coupling") && warnings.contains("other"), "{warnings}");
-    ok(&dir, &["update", "evidence", "--shortname", "real", "--superseded"]);
+    ok(&dir, &["update", "evidence", "--shortname", "real", "--superseded", "--superseded-reason", "new implementation"]);
     assert_eq!(rows(&dir)[1]["superseded"], true);
 }
 
@@ -187,3 +191,95 @@ fn git(dir: &TempDir, args: &[&str]) -> String {
     assert!(out.status.success(), "{args:?}: {}", String::from_utf8_lossy(&out.stderr));
     String::from_utf8(out.stdout).unwrap()
 }
+
+fn git_fixture() -> TempDir {
+    let dir = fixture();
+    git(&dir, &["init", "-q"]);
+    fs::write(dir.path().join("app.rs"), "initial\n").unwrap();
+    git(&dir, &["add", "app.rs"]);
+    git(&dir, &["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "initial"]);
+    git(&dir, &["branch", "throwaway"]);
+    dir
+}
+fn add_pinned(dir: &TempDir) {
+    ok(dir, &["probe", "map", "--component", "api", "--glob", "app.rs"]);
+    ok(dir, &["add", "probe", "--shortname", "retained", "--stressor", "shift", "--system", "pilot", "--git-ref", "throwaway", "--system-ref", "HEAD", "--break-condition", "fail"]);
+}
+
+// why: deletion must retain throwaway commits; explicit expiry makes prune reviewable.
+// catches: branch deletion loses objects, prune applies by default, or expiry retains warnings.
+#[test]
+fn pins_expiry_and_prune() {
+    let dir = git_fixture();
+    add_pinned(&dir);
+    let pin = git(&dir, &["rev-parse", "refs/residual/probes/retained"]);
+    assert_eq!(pin, git(&dir, &["rev-parse", "throwaway"]));
+    ok(&dir, &["probe", "expire", "retained", "--reason", "experiment complete"]);
+    assert_eq!(rows(&dir)[0]["state"], "expired");
+    ok(&dir, &["probe", "prune"]);
+    assert_eq!(rows(&dir).len(), 1);
+    ok(&dir, &["probe", "prune", "--apply"]);
+    assert!(rows(&dir).is_empty());
+    let out = Command::new("git").args(["rev-parse", "--verify", "refs/residual/probes/retained"]).current_dir(dir.path()).output().unwrap();
+    assert!(!out.status.success());
+}
+
+// why: only changes to relevant component paths make an experiment stale.
+// catches: any ref movement expires evidence, or relevant code changes stay live.
+#[test]
+fn component_paths_control_staleness() {
+    let dir = git_fixture();
+    add_pinned(&dir);
+    fs::write(dir.path().join("unrelated.txt"), "unrelated\n").unwrap();
+    git(&dir, &["add", "unrelated.txt"]);
+    git(&dir, &["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "unrelated"]);
+    assert_eq!(rows(&dir)[0]["state"], "live");
+    fs::write(dir.path().join("app.rs"), "changed\n").unwrap();
+    git(&dir, &["add", "app.rs"]);
+    git(&dir, &["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "component changed"]);
+    assert_eq!(rows(&dir)[0]["state"], "stale");
+    assert!(ok(&dir, &["verify", "all"]).contains("stale"));
+}
+
+// why: Git reference hooks must warn by default, block on request, and preserve foreign stdin.
+// catches: hook installed in the wrong git dir, unconditional blocking, or consumed stdin.
+#[test]
+fn reference_hook_warns_blocks_and_chains() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = git_fixture();
+    let hook = dir.path().join(".git/hooks/reference-transaction");
+    fs::write(&hook, "#!/bin/sh\ncat >> foreign-input\nexit 0\n").unwrap();
+    fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
+    add_pinned(&dir);
+    ok(&dir, &["generate", "hook"]);
+    ok(&dir, &["generate", "hook"]);
+    let deletion = Command::new("git").args(["branch", "-D", "throwaway"]).current_dir(dir.path()).output().unwrap();
+    assert!(deletion.status.success());
+    assert!(String::from_utf8_lossy(&deletion.stderr).contains("retained"), "{}", String::from_utf8_lossy(&deletion.stderr));
+    assert!(fs::read_to_string(dir.path().join("foreign-input")).unwrap().contains("refs/heads/throwaway"));
+    git(&dir, &["branch", "throwaway", "refs/residual/probes/retained"]);
+    git(&dir, &["config", "residual.probes.blockDelete", "true"]);
+    let blocked = Command::new("git").args(["branch", "-D", "throwaway"]).current_dir(dir.path()).output().unwrap();
+    assert!(!blocked.status.success());
+    git(&dir, &["rev-parse", "--verify", "throwaway"]);
+    ok(&dir, &["probe", "expire", "retained", "--reason", "experiment complete"]);
+    let expired = Command::new("git").args(["branch", "-D", "throwaway"]).current_dir(dir.path()).output().unwrap();
+    assert!(expired.status.success());
+    assert!(!String::from_utf8_lossy(&expired.stderr).contains("retained"));
+}
+
+// why: expiry reasons and model settings must remain inspectable for each experiment.
+// catches: absent model/effort accepted, age conflated with code movement, or default age ignored.
+#[test]
+fn models_and_age_policy_are_explicit() {
+    let dir = fixture();
+    assert!(!run(&dir, &["add", "probe", "--shortname", "missing-model", "--stressor", "shift", "--system", "pilot", "--break-condition", "fail"]).status.success());
+    ok(&dir, &["add", "probe", "--shortname", "aged", "--stressor", "shift", "--system", "pilot", "--break-condition", "fail", "--max-age-days", "0"]);
+    let row = &rows(&dir)[0];
+    assert_eq!(row["model"], "fixture-model");
+    assert_eq!(row["effort"], "high");
+    assert_eq!(row["state"], "stale");
+    assert_eq!(row["freshness"]["reasons"][0]["kind"], "aged");
+    assert!(ok(&dir, &["verify", "all"]).contains("max age 0 days"));
+}
+

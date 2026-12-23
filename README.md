@@ -417,3 +417,35 @@ stressor, or one with no stressor mapping. This is a signal to examine the walk,
 not an automatic change to the matrix. Commit suggestions match stressor
 shortnames in subjects and omit commits already covered by resolvable encounter
 refs. PR URLs are retained as evidence references but cannot resolve local commits.
+
+Probe runs require `--model MODEL --effort LABEL`; encounters may include them.
+The chosen model belongs to each run. Probe commits are retained under
+`refs/residual/probes/<shortname>` in the current repository, or `--repo PATH`.
+A resolvable `--git-ref` is required to retain a commit. Probe shortnames must be
+unique across ledgers sharing that repository. Incomplete records without a
+repository or ref remain useful as drafts but have no retained commit.
+
+`--system-ref REF` defaults to `HEAD`. The record saves its base commit and the
+path globs for predicted or touched components. Relevant differences produce
+`code-changed` staleness, with the changed paths. Age produces separate `aged`
+staleness, with age and limit. Neither signal proves the experiment's conclusion
+is wrong. Set `[probes] max_age_days = 30` in `residual/config.toml` to choose the
+default for new records, or `--max-age-days N` per run; the chosen limit is stored
+with the run. Encounters are historical and never age out. Superseding an encounter
+requires `--superseded --superseded-reason "replacement evidence"`.
+
+```bash
+residual probe expire outage-blind --reason "the queue design was replaced"
+residual probe prune                    # preview expired records
+residual probe prune --apply            # remove expired records and their pins
+residual generate hook
+```
+
+An explicit `--expires YYYY-MM-DD` expires at the start of that local date.
+`expire` records a manual reason and retains the pin until pruning. Generated
+`reference-transaction` hooks warn when deleting an unexpired probe branch and
+preserve any existing hook, passing its original input through. Worktrees use
+the common Git directory. Set `git config residual.probes.blockDelete true` to
+block deletion instead. The hook reads one small index file, without loading the
+ledger. It guards branches in the probe repository; run `generate hook` there
+when the experiment lives outside the ledger's repository.

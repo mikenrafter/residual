@@ -27,6 +27,7 @@ pub mod purposes;
 pub mod research;
 pub mod residues;
 pub mod probes;
+pub mod probe_git;
 pub mod stressors;
 pub mod terminology;
 pub mod write_authorization;

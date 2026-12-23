@@ -902,6 +902,7 @@ pub enum GenerateArtifact {
 
 pub fn run() -> Result<()> {
     let cli = Cli::parse();
+    if let Command::Probe { op: crate::storage::probes::ProbeOp::Guard { state } } = &cli.command { return crate::storage::probe_git::guard(state); }
     let cfg = crate::config::load()?;
 
     match cli.command {

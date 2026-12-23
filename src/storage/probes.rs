@@ -13,6 +13,16 @@ pub enum Approach { #[default] Blind, Designed, Encounter }
 pub enum Verdict { Survives, Breaks, Inconclusive }
 #[derive(Args)]
 pub struct ProbeArgs {
+    #[arg(long)] pub model: Option<String>,
+    #[arg(long)] pub effort: Option<String>,
+    #[arg(long)] pub max_age_days: Option<u32>,
+    #[arg(long)] pub superseded_reason: Option<String>,
+    /// Repo containing the experiment branch; defaults to the current git repo.
+    #[arg(long)] pub repo: Option<std::path::PathBuf>,
+    /// Ref of the system being tested, snapshotted as its base commit.
+    #[arg(long)] pub system_ref: Option<String>,
+    /// Expiry date, inclusive, in local YYYY-MM-DD.
+    #[arg(long)] pub expires: Option<String>,
     /// Commit range or PR ref for real development evidence.
     #[arg(long)] pub work_ref: Option<String>,
     #[arg(long)] pub development_style: Option<String>,
@@ -45,6 +55,11 @@ pub struct ProbeArgs {
 }
 #[derive(Subcommand)]
 pub enum ProbeOp {
+    /// Mark a probe expired; retain its commit until explicit pruning.
+    Expire { shortname: String, #[arg(long)] reason: String, #[arg(long)] force: bool },
+    /// Preview expired probes for removal; --apply removes records and retained refs.
+    Prune { #[arg(long)] apply: bool, #[arg(long)] force: bool },
+    #[command(hide = true)] Guard { state: String },
     /// Import any of the five documented cost counters from JSON.
     Import { json: std::path::PathBuf, #[arg(long)] shortname: String, #[arg(long)] force: bool },
     /// Compare mapping evidence first, then measured cost, across systems and approaches.
@@ -60,6 +75,10 @@ pub struct Cost {
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Probe {
+    #[serde(default)] pub model: Option<String>,
+    #[serde(default)] pub effort: Option<String>,
+    #[serde(default)] pub superseded_reason: Option<String>,
+    #[serde(default)] pub git: super::probe_git::GitEvidence,
     #[serde(default)] pub work_ref: Option<String>,
     #[serde(default)] pub development_style: Option<String>,
     #[serde(default)] pub superseded: bool,
@@ -95,7 +114,7 @@ pub fn load(dir: &Path) -> Result<Vec<Probe>> {
     }).collect()
 }
 fn write(dir: &Path, probes: &[Probe]) -> Result<()> {
-    let mut writer = csv::Writer::from_writer(Vec::new());
+    let mut writer = csv::WriterBuilder::new().has_headers(false).from_writer(Vec::new());
     writer.write_record(["shortname", "evidence"])?;
     for p in probes { writer.serialize(ProbeRow { shortname: p.shortname.clone(), evidence: serde_json::to_string(p)? })?; }
     let bytes = writer.into_inner()?;
@@ -119,13 +138,13 @@ fn validate_components(dir: &Path, names: &BTreeSet<String>) -> Result<()> {
     Ok(())
 }
 #[derive(Serialize, Deserialize)]
-struct PathMapping { component: String, glob: String }
-fn path_mappings(dir: &Path) -> Result<Vec<PathMapping>> {
+pub(super) struct PathMapping { pub component: String, pub glob: String }
+pub(super) fn path_mappings(dir: &Path) -> Result<Vec<PathMapping>> {
     let path = dir.join("component_paths.csv");
     if !path.exists() { return Ok(vec![]) }
     csv::Reader::from_path(path)?.deserialize().map(|r| Ok(r?)).collect()
 }
-fn glob_regex(glob: &str) -> Result<regex::Regex> {
+pub(super) fn glob_regex(glob: &str) -> Result<regex::Regex> {
     // Only *, ** and ? are supported; escaping every other character keeps the grammar explicit.
     let mut pattern = String::from("^");
     let mut chars = glob.chars().peekable();
@@ -160,7 +179,7 @@ pub fn save(dir: &Path, args: ProbeArgs, adding: bool) -> Result<()> {
         anyhow::ensure!(index.is_none(), "probe '{}' already exists", args.shortname);
         let id = stressor_id(dir, args.stressor.as_deref().context("add probe requires --stressor")?)?;
         Probe {
-            work_ref: None, development_style: None, superseded: false,
+            model: None, effort: None, superseded_reason: None, git: super::probe_git::GitEvidence::default(), work_ref: None, development_style: None, superseded: false,
             shortname: args.shortname.clone(), predicted: prediction(dir, &id)?, stressor_id: id,
             system: args.system.clone().context("add probe requires --system")?,
             break_condition: if args.approach == Some(Approach::Encounter) { args.break_condition.clone().unwrap_or_default() } else { args.break_condition.clone().context("add probe requires --break-condition before the run")? },
@@ -177,7 +196,16 @@ pub fn save(dir: &Path, args: ProbeArgs, adding: bool) -> Result<()> {
     require_label(&p.system, "--system")?;
     if let Some(v) = args.work_ref { p.work_ref = Some(v); }
     if let Some(v) = args.development_style { p.development_style = Some(v); }
-    if args.superseded { p.superseded = true; }
+    if let Some(v) = args.model { p.model = Some(v); }
+    if let Some(v) = args.effort { p.effort = Some(v); }
+    if let Some(v) = args.superseded_reason { p.superseded_reason = Some(v); }
+    if args.superseded {
+        anyhow::ensure!(p.superseded_reason.as_ref().is_some_and(|v| !v.trim().is_empty()), "--superseded requires --superseded-reason");
+        p.superseded = true;
+    }
+    if p.approach != Approach::Encounter {
+        anyhow::ensure!(p.model.as_ref().is_some_and(|v| !v.trim().is_empty()) && p.effort.as_ref().is_some_and(|v| !v.trim().is_empty()), "blind and designed probes require --model and --effort");
+    }
     if p.approach == Approach::Encounter {
         anyhow::ensure!(p.work_ref.as_ref().is_some_and(|v| !v.trim().is_empty()) && p.development_style.as_ref().is_some_and(|v| !v.trim().is_empty()), "encounter requires --work-ref and --development-style");
         anyhow::ensure!(args.git_ref.is_none(), "encounters use --work-ref, not a throwaway --git-ref");
@@ -209,6 +237,9 @@ pub fn save(dir: &Path, args: ProbeArgs, adding: bool) -> Result<()> {
         p.touched = Some(touched);
     }
     merge_cost(&mut p.cost, Cost { files_changed: args.files_changed, modules_touched: args.modules_touched, signatures_changed: args.signatures_changed, owners_crossed: args.owners_crossed, tests_broken: args.tests_broken });
+    if let Some(days) = args.max_age_days { p.git.max_age_days = Some(days); }
+    super::probe_git::prepare(dir, &mut p, args.repo, args.system_ref, args.expires)?;
+    super::probe_git::sync(dir, &p)?;
     if let Some(index) = index { probes[index] = p; } else { probes.push(p); }
     write(dir, &probes)
 }
@@ -229,6 +260,7 @@ pub fn import(dir: &Path, name: &str, report: &Path) -> Result<()> {
 pub fn remove(dir: &Path, name: &str) -> Result<()> {
     let mut probes = load(dir)?;
     let index = probes.iter().position(|p| p.shortname == name).context("probe not found; use list probes")?;
+    super::probe_git::unpin(dir, &probes[index])?;
     probes.remove(index); write(dir, &probes)
 }
 pub fn list(dir: &Path, stressor: Option<&str>, system: Option<&str>, json: bool) -> Result<()> {
@@ -238,6 +270,9 @@ pub fn list(dir: &Path, stressor: Option<&str>, system: Option<&str>, json: bool
         let values = probes.iter().map(|p| {
             let mut v = serde_json::to_value(p)?;
             v["mapping"] = serde_json::to_value(p.mapping())?;
+            let freshness = super::probe_git::freshness(p);
+            v["state"] = serde_json::to_value(freshness.state)?;
+            v["freshness"] = serde_json::to_value(freshness)?;
             Ok(v)
         }).collect::<Result<Vec<_>>>()?;
         println!("{}", serde_json::to_string_pretty(&values)?);
@@ -247,11 +282,11 @@ pub fn list(dir: &Path, stressor: Option<&str>, system: Option<&str>, json: bool
 fn names(set: &BTreeSet<String>) -> String { if set.is_empty() { "-".into() } else { set.iter().cloned().collect::<Vec<_>>().join(",") } }
 fn print_comparison(mut probes: Vec<Probe>) {
     probes.sort_by_key(|p| (p.system.clone(), if p.superseded { 3 } else { match p.approach { Approach::Encounter => 0, Approach::Designed => 1, Approach::Blind => 2 } }, p.shortname.clone()));
-    println!("system\tprobe\tapproach\thits\tmisses\tover-coupling\tunmapped-paths\tfiles_changed\tmodules_touched\tsignatures_changed\towners_crossed\ttests_broken\tverdict");
+    println!("system\tprobe\tapproach\thits\tmisses\tover-coupling\tunmapped-paths\tfiles_changed\tmodules_touched\tsignatures_changed\towners_crossed\ttests_broken\tverdict\tstate\tfreshness-reasons");
     for p in probes {
         let (hits, misses, over) = p.mapping().map(|m| (names(&m.hits), names(&m.misses), names(&m.over_coupling))).unwrap_or(("?".into(), "?".into(), "?".into()));
         let count = |v: Option<u64>| v.map(|n| n.to_string()).unwrap_or("?".into());
-        println!("{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}", p.system, p.shortname, match p.approach { Approach::Encounter => "encounter", Approach::Designed => "designed", Approach::Blind => "blind" }, hits, misses, over, names(&p.unmapped_paths), count(p.cost.files_changed), count(p.cost.modules_touched), count(p.cost.signatures_changed), count(p.cost.owners_crossed), count(p.cost.tests_broken), p.verdict.map(|v| match v { Verdict::Survives => "survives", Verdict::Breaks => "breaks", Verdict::Inconclusive => "inconclusive" }).unwrap_or("pending"));
+        println!("{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}", p.system, p.shortname, match p.approach { Approach::Encounter => "encounter", Approach::Designed => "designed", Approach::Blind => "blind" }, hits, misses, over, names(&p.unmapped_paths), count(p.cost.files_changed), count(p.cost.modules_touched), count(p.cost.signatures_changed), count(p.cost.owners_crossed), count(p.cost.tests_broken), p.verdict.map(|v| match v { Verdict::Survives => "survives", Verdict::Breaks => "breaks", Verdict::Inconclusive => "inconclusive" }).unwrap_or("pending"), super::probe_git::state(&p).unwrap_or("unknown"), super::probe_git::freshness(&p).reasons.iter().map(|r| format!("{}: {}", r.kind, r.reason)).collect::<Vec<_>>().join("; "));
     }
 }
 pub fn warnings(dir: &Path) -> Result<Vec<String>> {
@@ -260,6 +295,8 @@ pub fn warnings(dir: &Path) -> Result<Vec<String>> {
     let mut all = load(dir)?;
     all.sort_by_key(|p| if p.approach == Approach::Encounter { 0 } else if p.approach == Approach::Designed { 1 } else { 2 });
     for p in all.into_iter().filter(|p| !p.superseded) {
+        let freshness = super::probe_git::freshness(&p);
+        for reason in freshness.reasons { warnings.push(format!("probe {}: {} / {}: {}", p.shortname, freshness.state, reason.kind, reason.reason)); }
         if p.approach != Approach::Encounter && p.break_condition.trim().is_empty() { warnings.push(format!("probe {}: empty break condition", p.shortname)); }
         if p.approach != Approach::Encounter && p.verdict.is_some() && p.git_ref.trim().is_empty() { warnings.push(format!("probe {}: verdict has no git ref", p.shortname)); }
         if p.approach == Approach::Designed && p.design_note.as_ref().is_none_or(|v| v.trim().is_empty()) { warnings.push(format!("probe {}: designed approach has no design note", p.shortname)); }
@@ -277,12 +314,17 @@ pub fn warnings(dir: &Path) -> Result<Vec<String>> {
     Ok(warnings)
 }
 pub fn run(cfg: &crate::config::Config, op: ProbeOp) -> Result<()> {
+    if let ProbeOp::Prune { apply: false, .. } = op { return prune(&super::metadata_dir(cfg)?, false) }
+
     if let ProbeOp::Compare { stressor } = op { return list(&super::metadata_dir(cfg)?, Some(&stressor), None, false) }
-    let force = match &op { ProbeOp::Import { force, .. } | ProbeOp::Map { force, .. } => *force, _ => false };
+    let force = match &op { ProbeOp::Expire { force, .. } | ProbeOp::Prune { force, .. } | ProbeOp::Import { force, .. } | ProbeOp::Map { force, .. } => *force, _ => false };
     super::write_authorization::require(cfg)?;
     let dir = super::metadata_dir_for_mutation(cfg)?;
     let session = super::integrity::sessions::begin_mutation(&dir, force)?;
     match op {
+        ProbeOp::Expire { shortname, reason, .. } => expire(&dir, &shortname, &reason)?,
+        ProbeOp::Prune { apply, .. } => prune(&dir, apply)?,
+        ProbeOp::Guard { .. } => bail!("guard is dispatched before metadata loading"),
         ProbeOp::Import { json, shortname, .. } => import(&dir, &shortname, &json)?,
         ProbeOp::Map { component, glob, .. } => map(&dir, component, glob)?,
         ProbeOp::Compare { .. } => bail!("comparison is read-only"),
@@ -304,7 +346,7 @@ pub fn suggest_evidence(cfg: &crate::config::Config, op: EvidenceOp) -> Result<(
     let mut covered = BTreeSet::new();
     for p in evidence.into_iter().filter(|p| p.approach == Approach::Encounter) {
         if let Some(reference) = p.work_ref {
-            if let Ok(commits) = git_output(&cfg.repo_root, &["rev-list", &reference]) { covered.extend(commits.lines().map(str::to_owned)); }
+            if let Ok(commits) = if reference.contains("..") { git_output(&cfg.repo_root, &["rev-list", &reference]) } else { git_output(&cfg.repo_root, &["rev-parse", "--verify", &format!("{reference}^{{commit}}")]) } { covered.extend(commits.lines().map(str::to_owned)); }
         }
     }
     let range = range.as_deref().unwrap_or("HEAD");
@@ -319,8 +361,31 @@ pub fn suggest_evidence(cfg: &crate::config::Config, op: EvidenceOp) -> Result<(
     }
     Ok(())
 }
-fn git_output(repo: &Path, args: &[&str]) -> Result<String> {
+pub(super) fn git_output(repo: &Path, args: &[&str]) -> Result<String> {
     let output = std::process::Command::new("git").arg("-C").arg(repo).args(args).output()?;
     anyhow::ensure!(output.status.success(), "git {:?}: {}", args, String::from_utf8_lossy(&output.stderr));
     Ok(String::from_utf8(output.stdout)?.trim_end().to_owned())
+}
+
+fn expire(dir: &Path, name: &str, reason: &str) -> Result<()> {
+    let mut probes = load(dir)?;
+    let p = probes.iter_mut().find(|p| p.shortname == name).context("probe not found")?;
+    anyhow::ensure!(p.approach != Approach::Encounter, "encounters are history; use update evidence --superseded");
+    require_label(reason, "--reason")?;
+    p.git.expiry_reason = Some(reason.to_owned());
+    p.git.expires = Some(chrono::Local::now().date_naive().to_string());
+    super::probe_git::sync(dir, p)?;
+    write(dir, &probes)
+}
+fn prune(dir: &Path, apply: bool) -> Result<()> {
+    let probes = load(dir)?;
+    let mut keep = Vec::new();
+    for p in probes {
+        if super::probe_git::state(&p)? == "expired" {
+            println!("{} {}", if apply { "Pruned" } else { "Would prune" }, p.shortname);
+            if apply { super::probe_git::unpin(dir, &p)?; }
+        } else { keep.push(p); }
+    }
+    if apply { write(dir, &keep)?; }
+    Ok(())
 }
