@@ -10,7 +10,7 @@ pub fn generate_completions() -> Result<()> {
 complete -c residual -f
 complete -c residual -n '__fish_use_subcommand' -a 'init' -d 'Initialize residual/ directory'
 complete -c residual -n '__fish_use_subcommand' -a 'evidence' -d 'Capture real stressor encounters'
-complete -c residual -n '__fish_seen_subcommand_from evidence' -a 'suggest'
+complete -c residual -n '__fish_seen_subcommand_from evidence' -a 'uncaptured'
 complete -c residual -n '__fish_use_subcommand' -a 'probe' -d 'Compare stressor mapping evidence'
 complete -c residual -n '__fish_seen_subcommand_from probe' -a 'import compare map expire prune suggest'
 complete -c residual -n '__fish_use_subcommand' -a 'add' -d 'Add entries'
