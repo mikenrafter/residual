@@ -435,7 +435,10 @@ residual remove probe --shortname outage-blind
 
 The branch-delete hook warns with the actual pinned SHA. Set
 `git config residual.probes.blockDelete true` to block live probe deletions.
-It shares the common Git directory across worktrees, chains existing hooks, and
+Newly generated hooks block confirmed live deletions by default. Generate with
+`residual generate hook --probe-delete-policy warn` to retain a warn default;
+explicit `residual.probes.blockDelete=true|false` Git configuration takes priority.
+A block explanation starts with `residual:`. The hook shares the common Git directory across worktrees, chains existing hooks, and
 allows Git operations through if residual or its index is unavailable. Empty
 indexes and unrelated updates do not start residual. Generated commit hooks skip
 vocabulary and outcome checks on recorded probe branches and the default
@@ -470,10 +473,20 @@ files remain visible beside the ownership measurement. Encounter imports check
 head against the resolved end of `--work-ref`.
 
 A branch deletion or rename keeps its probe commit pinned. The hook reconnects
-a detached probe when a later branch update starts at its uniquely retained
-commit. When several probes share that commit, choose explicitly with
+a live detached probe only when a newly created branch under the configured
+probe prefix advances from its uniquely retained commit. Existing branches,
+system refs, and default branches cannot acquire a detached probe identity.
+Every automatic reattachment is announced. Expired and pruned probes neither
+follow branch updates nor exempt commits from verification. When several live
+probes share that commit, choose explicitly with
 `residual probe rename PROBE NEW-REF`. This command also handles a rename with
-no later commit. Atomic delete/create ref transactions reconnect immediately.
+no later commit. Atomic delete/create ref transactions reconnect eligible probe
+refs when the delete supplies its old object ID. Deletes with an unspecified old
+ID require explicit reattachment. Hook updates live in the common Git index;
+ledger ref edits are deferred until an authorized residual mutation. A reused
+branch name cannot replace a pin with an unrelated tip. Explicit reassignment
+also requires ancestry and refuses protected refs unless `--force` acknowledges
+its printed consequence. Protected refs retain commit verification.
 Generated hooks use `/bin/sh`, resolve Git paths at runtime, and ignore loose-ref
 pruning during packing or garbage collection. A corrupt index diagnostic names
 the file: restore its backup, or remove it and re-save every affected ledger's

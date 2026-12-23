@@ -23,6 +23,9 @@ fn run(dir: &TempDir, args: &[&str]) -> std::process::Output {
 }
 fn ok(dir: &TempDir, args: &[&str]) -> String {
     let mut args = args.to_vec();
+    if args == ["generate", "hook"] {
+        args.extend(["--probe-delete-policy", "warn"]);
+    }
     let encounter = args
         .windows(2)
         .any(|pair| pair == ["--kind", "encounter"] || pair == ["--approach", "encounter"]);
@@ -983,7 +986,7 @@ fn reference_hook_warns_blocks_and_chains() {
     ok(&dir, &["generate", "hook"]);
     git(&dir, &["worktree", "add", "-q", "-b", "linked", "linked"]);
     let linked_install = Command::new(env!("CARGO_BIN_EXE_residual"))
-        .args(["generate", "hook"])
+        .args(["generate", "hook", "--probe-delete-policy", "warn"])
         .current_dir(dir.path().join("linked"))
         .output()
         .unwrap();
@@ -1024,6 +1027,7 @@ fn reference_hook_warns_blocks_and_chains() {
         &dir,
         &["branch", "throwaway", "refs/residual/probes/branch-trial"],
     );
+    ok(&dir, &["probe", "rename", "branch-trial", "throwaway"]);
     git(&dir, &["config", "residual.probes.blockDelete", "true"]);
     let blocked = Command::new("git")
         .env("PATH", cli_path())
@@ -1549,6 +1553,7 @@ fn hook_tracks_tip_and_retains_deleted_work() {
     );
     assert_eq!(rows(&dir)[0]["git"]["commit"], tip.trim());
     git(&dir, &["branch", "throwaway", tip.trim()]);
+    ok(&dir, &["probe", "rename", "branch-trial", "throwaway"]);
     fs::remove_file(dir.path().join(".git/hooks/reference-transaction")).unwrap();
     let later = git(
         &dir,
@@ -2187,16 +2192,16 @@ fn separate_ledgers_cannot_claim_a_shared_repository_pin() {
 // why: import must interoperate with the producer, including incomplete syntax measurements.
 // catches: hand-written envelopes miss newly documented checkset fields.
 #[test]
+#[ignore = "live producer integration: set CHECKSET_BIN and run --ignored --nocapture"]
 fn real_checkset_report_imports_with_parse_failures() {
-    let checkset = std::path::PathBuf::from(std::env::var_os("HOME").unwrap_or_default())
-        .join("Documents/repos/checkset.worktrees/change-cost/checkset");
-    if !checkset.exists() {
-        eprintln!(
-            "SKIP: checkset worktree executable absent: {}",
-            checkset.display()
-        );
-        return;
-    }
+    let checkset =
+        std::path::PathBuf::from(std::env::var_os("CHECKSET_BIN").expect(
+            "set CHECKSET_BIN to the producer executable for this ignored integration test",
+        ));
+    assert!(
+        checkset.is_file(),
+        "CHECKSET_BIN does not name an executable file"
+    );
     let dir = git_fixture();
     add_pinned(&dir);
     let base = git(&dir, &["rev-parse", "HEAD"]);
@@ -2340,8 +2345,9 @@ fn rename_reattaches_by_content_or_explicitly() {
     let dir = git_fixture();
     add_pinned(&dir);
     ok(&dir, &["generate", "hook"]);
-    git(&dir, &["branch", "-m", "throwaway", "renamed"]);
-    git(&dir, &["checkout", "-q", "renamed"]);
+    let before = fs::read(dir.path().join("residual/probes.csv")).unwrap();
+    git(&dir, &["branch", "-m", "throwaway", "probe/renamed"]);
+    git(&dir, &["checkout", "-q", "probe/renamed"]);
     let commit = hooked_commit(&dir);
     assert!(
         commit.status.success(),
@@ -2349,12 +2355,17 @@ fn rename_reattaches_by_content_or_explicitly() {
         String::from_utf8_lossy(&commit.stderr)
     );
     let tip = git(&dir, &["rev-parse", "HEAD"]);
-    assert_eq!(rows(&dir)[0]["git_ref"], "refs/heads/renamed");
+    assert_eq!(
+        fs::read(dir.path().join("residual/probes.csv")).unwrap(),
+        before,
+        "hook must defer ledger writes"
+    );
+    assert_eq!(rows(&dir)[0]["git_ref"], "refs/heads/probe/renamed");
     assert_eq!(
         git(&dir, &["rev-parse", "refs/residual/probes/branch-trial"]),
         tip
     );
-    git(&dir, &["branch", "-m", "renamed", "again"]);
+    git(&dir, &["branch", "-m", "probe/renamed", "again"]);
     ok(&dir, &["probe", "rename", "branch-trial", "again"]);
     assert_eq!(rows(&dir)[0]["git_ref"], "refs/heads/again");
     git(&dir, &["checkout", "-q", "--detach", "HEAD"]);
@@ -2390,7 +2401,7 @@ fn ambiguous_rename_requires_explicit_choice() {
     );
     ok(&dir, &["generate", "hook"]);
     let old = git(&dir, &["rev-parse", "throwaway"]);
-    git(&dir, &["branch", "-m", "throwaway", "renamed"]);
+    git(&dir, &["branch", "-m", "throwaway", "probe/renamed"]);
     let tip = git(
         &dir,
         &[
@@ -2408,17 +2419,22 @@ fn ambiguous_rename_requires_explicit_choice() {
     );
     let out = Command::new("git")
         .env("PATH", cli_path())
-        .args(["update-ref", "refs/heads/renamed", tip.trim(), old.trim()])
+        .args([
+            "update-ref",
+            "refs/heads/probe/renamed",
+            tip.trim(),
+            old.trim(),
+        ])
         .current_dir(dir.path())
         .output()
         .unwrap();
     assert!(out.status.success());
     assert!(String::from_utf8_lossy(&out.stderr).contains("ambiguous retained probes"));
     assert!(rows(&dir).iter().all(|p| p["git_ref"] == "throwaway"));
-    ok(&dir, &["probe", "rename", "branch-trial", "renamed"]);
+    ok(&dir, &["probe", "rename", "branch-trial", "probe/renamed"]);
     assert!(rows(&dir)
         .iter()
-        .any(|p| p["git_ref"] == "refs/heads/renamed"));
+        .any(|p| p["git_ref"] == "refs/heads/probe/renamed"));
 }
 
 // why: an atomic rename preserves its probe without being treated as a blocked delete.
@@ -2442,7 +2458,7 @@ fn atomic_reference_rename_preserves_probe() {
         .unwrap();
     write!(
         child.stdin.take().unwrap(),
-        "start\ncreate refs/heads/atomic {}\ndelete refs/heads/throwaway {}\nprepare\ncommit\n",
+        "start\ncreate refs/heads/probe/atomic {}\ndelete refs/heads/throwaway {}\nprepare\ncommit\n",
         oid.trim(),
         oid.trim()
     )
@@ -2453,7 +2469,7 @@ fn atomic_reference_rename_preserves_probe() {
         "{}",
         String::from_utf8_lossy(&out.stderr)
     );
-    assert_eq!(rows(&dir)[0]["git_ref"], "refs/heads/atomic");
+    assert_eq!(rows(&dir)[0]["git_ref"], "refs/heads/probe/atomic");
     assert!(!String::from_utf8_lossy(&out.stderr).contains("deleted or renamed"));
 }
 
@@ -2461,43 +2477,186 @@ fn atomic_reference_rename_preserves_probe() {
 // catches: same-parent main/feature updates and expired probes acquiring probe privileges.
 #[test]
 fn detached_probes_do_not_adopt_existing_or_protected_branches() {
- let dir=git_fixture();add_pinned(&dir);ok(&dir,&["generate","hook"]);
- let main=git(&dir,&["symbolic-ref","HEAD"]);git(&dir,&["branch","feature/real"]);
- git(&dir,&["branch","-D","throwaway"]);
- let tip=git(&dir,&["-c","user.name=F","-c","user.email=f@x","commit-tree","HEAD^{tree}","-p","HEAD","-m","real work"]);
- git(&dir,&["update-ref",main.trim(),tip.trim()]);
- assert!(!run(&dir,&["probe","branch-check"]).status.success());
- assert_eq!(rows(&dir)[0]["git_ref"],"throwaway");
- git(&dir,&["update-ref","refs/heads/feature/real",tip.trim()]);
- git(&dir,&["checkout","-q","feature/real"]);
- assert!(!run(&dir,&["probe","branch-check"]).status.success());
+    let dir = git_fixture();
+    add_pinned(&dir);
+    ok(&dir, &["generate", "hook"]);
+    let old = git(&dir, &["rev-parse", "HEAD"]);
+    let main = git(&dir, &["symbolic-ref", "HEAD"]);
+    git(&dir, &["branch", "feature/real"]);
+    git(&dir, &["branch", "-D", "throwaway"]);
+    let tip = git(
+        &dir,
+        &[
+            "-c",
+            "user.name=F",
+            "-c",
+            "user.email=f@x",
+            "commit-tree",
+            "HEAD^{tree}",
+            "-p",
+            "HEAD",
+            "-m",
+            "real work",
+        ],
+    );
+    git(&dir, &["update-ref", main.trim(), tip.trim(), old.trim()]);
+    assert!(!run(&dir, &["probe", "branch-check"]).status.success());
+    assert_eq!(rows(&dir)[0]["git_ref"], "throwaway");
+    git(&dir, &["update-ref", "refs/heads/feature/real", tip.trim()]);
+    git(&dir, &["checkout", "-q", "feature/real"]);
+    assert!(!run(&dir, &["probe", "branch-check"]).status.success());
 }
 
 // why: reused branch names and explicit reassignment cannot silently discard retained work.
 // catches: name-based pin rewinds and protected/unrelated rename without acknowledgement.
 #[test]
 fn reused_branch_and_rename_preserve_retained_work() {
- let dir=git_fixture();add_pinned(&dir);ok(&dir,&["generate","hook"]);
- let tip=git(&dir,&["-c","user.name=F","-c","user.email=f@x","commit-tree","HEAD^{tree}","-p","HEAD","-m","probe work"]);
- git(&dir,&["update-ref","refs/heads/throwaway",tip.trim()]);git(&dir,&["branch","-D","throwaway"]);
- git(&dir,&["branch","throwaway","HEAD"]);
- ok(&dir,&["update","probe","--shortname","branch-trial","--notes","reused"]);
- assert_eq!(git(&dir,&["rev-parse","refs/residual/probes/branch-trial"]),tip);
- let main=git(&dir,&["symbolic-ref","--short","HEAD"]);
- assert!(!run(&dir,&["probe","rename","branch-trial",main.trim()]).status.success());
- let force=ok(&dir,&["probe","rename","branch-trial",main.trim(),"--force"]);
- assert!(force.contains("retained commit") && force.contains("may become unreachable"));
- ok(&dir,&["probe","expire","branch-trial","--reason","done"]);
- assert!(!run(&dir,&["probe","branch-check"]).status.success());
+    let dir = git_fixture();
+    add_pinned(&dir);
+    ok(&dir, &["generate", "hook"]);
+    let tip = git(
+        &dir,
+        &[
+            "-c",
+            "user.name=F",
+            "-c",
+            "user.email=f@x",
+            "commit-tree",
+            "HEAD^{tree}",
+            "-p",
+            "HEAD",
+            "-m",
+            "probe work",
+        ],
+    );
+    git(&dir, &["update-ref", "refs/heads/throwaway", tip.trim()]);
+    git(&dir, &["branch", "-D", "throwaway"]);
+    git(&dir, &["branch", "throwaway", "HEAD"]);
+    ok(
+        &dir,
+        &[
+            "update",
+            "probe",
+            "--shortname",
+            "branch-trial",
+            "--notes",
+            "reused",
+        ],
+    );
+    assert_eq!(
+        git(&dir, &["rev-parse", "refs/residual/probes/branch-trial"]),
+        tip
+    );
+    let main = git(&dir, &["symbolic-ref", "--short", "HEAD"]);
+    assert!(
+        !run(&dir, &["probe", "rename", "branch-trial", main.trim()])
+            .status
+            .success()
+    );
+    let force = ok(
+        &dir,
+        &["probe", "rename", "branch-trial", main.trim(), "--force"],
+    );
+    assert!(force.contains("retained commit") && force.contains("may become unreachable"));
+    ok(
+        &dir,
+        &["probe", "expire", "branch-trial", "--reason", "done"],
+    );
+    assert!(!run(&dir, &["probe", "branch-check"]).status.success());
 }
 
 // why: generated hooks should block by default while explicit repository policy still wins.
 // catches: unset policy permits deletion or a forced block loses its prefixed explanation.
 #[test]
 fn generated_hook_defaults_to_block_with_explicit_opt_out() {
- let dir=git_fixture();add_pinned(&dir);
- let generated=run(&dir,&["generate","hook"]);assert!(generated.status.success());
- let blocked=Command::new("git").env("PATH",cli_path()).args(["branch","-D","throwaway"]).current_dir(dir.path()).output().unwrap();
- assert!(!blocked.status.success());assert!(String::from_utf8_lossy(&blocked.stderr).contains("residual: blocked"));
- git(&dir,&["-c","residual.probes.blockDelete=false","branch","-D","throwaway"]);
+    let dir = git_fixture();
+    add_pinned(&dir);
+    let generated = run(&dir, &["generate", "hook"]);
+    assert!(generated.status.success());
+    let blocked = Command::new("git")
+        .env("PATH", cli_path())
+        .args(["branch", "-D", "throwaway"])
+        .current_dir(dir.path())
+        .output()
+        .unwrap();
+    assert!(!blocked.status.success());
+    assert!(String::from_utf8_lossy(&blocked.stderr).contains("residual: blocked"));
+    git(
+        &dir,
+        &[
+            "-c",
+            "residual.probes.blockDelete=false",
+            "branch",
+            "-D",
+            "throwaway",
+        ],
+    );
+}
+
+// why: the producer's committed envelope is a portable contract independent of local tools.
+// catches: unsupported report fields hidden by a machine-local live-test skip.
+#[test]
+fn checked_in_checkset_envelope_is_a_portable_contract() {
+    let dir = fixture();
+    add(&dir, "contract", "pilot");
+    let report = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/checkset/syntax-error.json");
+    ok(
+        &dir,
+        &[
+            "probe",
+            "import",
+            report.to_str().unwrap(),
+            "--shortname",
+            "contract",
+            "--force",
+        ],
+    );
+    let p = rows(&dir).remove(0);
+    assert_eq!(p["cost"]["files_changed"], 1);
+    assert_eq!(p["cost"]["modules_touched"], 1);
+    assert!(p["cost"]["signatures_changed"].is_null());
+    assert_eq!(p["unowned"], serde_json::json!(["broken.py"]));
+    assert!(!p["unparsed"].as_array().unwrap().is_empty());
+    assert!(ok(&dir, &["probe", "compare", "shift"]).contains("signatures incomplete"));
+}
+
+// why: retired evidence cannot confer hook exemptions or continue following a branch.
+// catches: prefix eligibility revives expired/pruned probes and moves expired pins.
+#[test]
+fn expired_and_pruned_probes_do_not_skip_checks_or_follow_tips() {
+    let dir = git_fixture();
+    add_pinned(&dir);
+    git(&dir, &["branch", "probe/old"]);
+    ok(&dir, &["probe", "rename", "branch-trial", "probe/old"]);
+    ok(&dir, &["generate", "hook"]);
+    let pin = git(&dir, &["rev-parse", "refs/residual/probes/branch-trial"]);
+    ok(
+        &dir,
+        &["probe", "expire", "branch-trial", "--reason", "done"],
+    );
+    git(&dir, &["checkout", "-q", "probe/old"]);
+    assert!(!run(&dir, &["probe", "branch-check"]).status.success());
+    let tip = git(
+        &dir,
+        &[
+            "-c",
+            "user.name=F",
+            "-c",
+            "user.email=f@x",
+            "commit-tree",
+            "HEAD^{tree}",
+            "-p",
+            "HEAD",
+            "-m",
+            "later",
+        ],
+    );
+    git(&dir, &["update-ref", "refs/heads/probe/old", tip.trim()]);
+    assert_eq!(
+        git(&dir, &["rev-parse", "refs/residual/probes/branch-trial"]),
+        pin
+    );
+    ok(&dir, &["probe", "prune", "--apply"]);
+    assert!(!run(&dir, &["probe", "branch-check"]).status.success());
 }
