@@ -3310,6 +3310,7 @@ fn round6_amend_timeout_names_pin_recovery() {
         .unwrap();
     lock.unlock().unwrap();
     assert!(out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("probe index busy"));
     let error = String::from_utf8_lossy(&out.stderr);
     assert!(
         error.contains("pin was not updated")
@@ -3341,4 +3342,104 @@ fn round6_rename_timeout_explains_partial_movement() {
             && error.contains("re-run residual probe rename branch-trial probe/after"),
         "{error}"
     );
+}
+
+// why: temporarily unavailable checkouts still own durable symbolic HEAD metadata.
+// catches: a moving rename silently stranding the registered checkout on its old branch.
+#[test]
+fn followup_missing_worktree_head_moves_in_admin_directory() {
+    let dir = git_fixture();
+    add_pinned(&dir);
+    ok(&dir, &["generate", "hook"]);
+    let linked = dir.path().join("offline");
+    git(
+        &dir,
+        &[
+            "worktree",
+            "add",
+            "-q",
+            linked.to_str().unwrap(),
+            "throwaway",
+        ],
+    );
+    let admin = git(
+        &dir,
+        &[
+            "-C",
+            linked.to_str().unwrap(),
+            "rev-parse",
+            "--absolute-git-dir",
+        ],
+    );
+    fs::remove_dir_all(&linked).unwrap();
+    ok(&dir, &["probe", "rename", "branch-trial", "probe/after"]);
+    assert_eq!(
+        fs::read_to_string(std::path::Path::new(admin.trim()).join("HEAD"))
+            .unwrap()
+            .trim(),
+        "ref: refs/heads/probe/after"
+    );
+}
+
+// why: rebase state survives a checkout directory disappearing.
+// catches: preflight skipping an offline worktree and breaking rebase continuation later.
+#[test]
+fn followup_missing_worktree_rebase_blocks_moving_rename() {
+    let dir = git_fixture();
+    add_pinned(&dir);
+    ok(&dir, &["generate", "hook"]);
+    let linked = dir.path().join("offline");
+    git(
+        &dir,
+        &[
+            "worktree",
+            "add",
+            "-q",
+            linked.to_str().unwrap(),
+            "throwaway",
+        ],
+    );
+    let admin = git(
+        &dir,
+        &[
+            "-C",
+            linked.to_str().unwrap(),
+            "rev-parse",
+            "--absolute-git-dir",
+        ],
+    );
+    let state = std::path::Path::new(admin.trim()).join("rebase-merge");
+    fs::create_dir(&state).unwrap();
+    fs::write(state.join("head-name"), "refs/heads/throwaway\n").unwrap();
+    fs::remove_dir_all(&linked).unwrap();
+    let out = run(&dir, &["probe", "rename", "branch-trial", "probe/after"]);
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("rebase"));
+    git(&dir, &["show-ref", "--verify", "refs/heads/throwaway"]);
+}
+
+// why: timeout recovery for a successful deletion must not claim its pin failed to follow work.
+// catches: zero-new events producing an irrelevant force-rename recovery command.
+#[test]
+fn followup_delete_timeout_keeps_cause_without_amend_recovery() {
+    let dir = git_fixture();
+    add_pinned(&dir);
+    ok(&dir, &["generate", "hook"]);
+    let lock = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(dir.path().join(".git/residual-probes-index.lock"))
+        .unwrap();
+    lock.lock().unwrap();
+    let out = Command::new("git")
+        .env("PATH", cli_path())
+        .args(["branch", "-D", "throwaway"])
+        .current_dir(dir.path())
+        .output()
+        .unwrap();
+    lock.unlock().unwrap();
+    assert!(out.status.success());
+    let error = String::from_utf8_lossy(&out.stderr);
+    assert!(error.contains("probe index busy"), "{error}");
+    assert!(!error.contains("pin was not updated"), "{error}");
 }
