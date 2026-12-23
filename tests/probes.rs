@@ -1531,6 +1531,30 @@ fn hook_tracks_tip_and_retains_deleted_work() {
         git(&dir, &["rev-parse", "refs/residual/probes/branch-trial"]),
         tip
     );
+    git(&dir, &["branch", "throwaway", tip.trim()]);
+    fs::remove_file(dir.path().join(".git/hooks/reference-transaction")).unwrap();
+    let later = git(
+        &dir,
+        &[
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "commit-tree",
+            "HEAD^{tree}",
+            "-p",
+            tip.trim(),
+            "-m",
+            "work before hook installation",
+        ],
+    );
+    git(&dir, &["update-ref", "refs/heads/throwaway", later.trim()]);
+    ok(&dir, &["generate", "hook"]);
+    git(&dir, &["branch", "-D", "throwaway"]);
+    assert_eq!(
+        git(&dir, &["rev-parse", "refs/residual/probes/branch-trial"]),
+        later
+    );
     git(&dir, &["config", "residual.probes.blockDelete", "true"]);
     git(&dir, &["branch", "unrelated"]);
     git(&dir, &["branch", "-D", "unrelated"]);
@@ -1583,6 +1607,24 @@ fn reference_hook_errors_pass_and_empty_index_skips_binary() {
     let out = Command::new("git")
         .env("PATH", &path)
         .args(["branch", "-D", "empty-index"])
+        .current_dir(dir.path())
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    git(&dir, &["branch", "missing-executable"]);
+    fs::write(&index, r#"[{"shortname":"missing-cli","branch":"refs/heads/missing-executable","expires":null,"source":"inline:residual"}]"#).unwrap();
+    let tools = dir.path().join("only-git-tools");
+    fs::create_dir(&tools).unwrap();
+    for name in ["git", "cat", "mktemp", "rm"] {
+        std::os::unix::fs::symlink(which::which(name).unwrap(), tools.join(name)).unwrap();
+    }
+    let out = Command::new(tools.join("git"))
+        .env("PATH", &tools)
+        .args(["branch", "-D", "missing-executable"])
         .current_dir(dir.path())
         .output()
         .unwrap();
@@ -1652,6 +1694,63 @@ fn linked_worktree_manages_shared_probe_identity() {
     );
     ok(&linked, &["remove", "probe", "--shortname", "branch-trial"]);
     assert!(rows(&linked).is_empty());
+    ok(
+        &linked,
+        &[
+            "add",
+            "probe",
+            "--shortname",
+            "creator-trial",
+            "--stressor",
+            "shift",
+            "--system",
+            "pilot",
+            "--git-ref",
+            "throwaway",
+            "--break-condition",
+            "fail",
+        ],
+    );
+    git(&linked, &["add", "residual"]);
+    git(
+        &linked,
+        &[
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "commit",
+            "-qm",
+            "record from creator worktree",
+        ],
+    );
+    git(&dir, &["merge", "--ff-only", "linked-ledger"]);
+    git(
+        &dir,
+        &[
+            "worktree",
+            "remove",
+            "--force",
+            linked.path().to_str().unwrap(),
+        ],
+    );
+    ok(
+        &dir,
+        &[
+            "update",
+            "probe",
+            "--shortname",
+            "creator-trial",
+            "--notes",
+            "creator removed",
+        ],
+    );
+    ok(
+        &dir,
+        &["probe", "expire", "creator-trial", "--reason", "done"],
+    );
+    ok(&dir, &["remove", "probe", "--shortname", "creator-trial"]);
+    assert!(rows(&dir).is_empty());
     let pin = Command::new("git")
         .args(["rev-parse", "--verify", "refs/residual/probes/branch-trial"])
         .current_dir(dir.path())
@@ -1754,6 +1853,38 @@ fn missing_component_globs_remain_untracked() {
         text.contains("not tracked") && text.contains("db"),
         "{text}"
     );
+    // Legacy snapshots lack per-component coverage: updating notes must not invent it.
+    let path = dir.path().join("residual/probes.csv");
+    let mut reader = csv::Reader::from_path(&path).unwrap();
+    let record = reader.records().next().unwrap().unwrap();
+    let mut evidence: serde_json::Value = serde_json::from_str(&record[1]).unwrap();
+    evidence["git"]
+        .as_object_mut()
+        .unwrap()
+        .remove("component_tracking");
+    let mut writer = csv::Writer::from_path(&path).unwrap();
+    writer.write_record(["shortname", "evidence"]).unwrap();
+    writer
+        .write_record(["branch-trial", &evidence.to_string()])
+        .unwrap();
+    writer.flush().unwrap();
+    ok(
+        &dir,
+        &[
+            "update",
+            "--force",
+            "probe",
+            "--shortname",
+            "branch-trial",
+            "--notes",
+            "legacy update",
+        ],
+    );
+    let text = ok(&dir, &["list", "probes"]);
+    assert!(
+        text.contains("not tracked") && text.contains("db"),
+        "{text}"
+    );
 }
 
 // why: a pending real-work record contains no result capable of satisfying a stressor.
@@ -1761,7 +1892,7 @@ fn missing_component_globs_remain_untracked() {
 #[test]
 fn pending_encounter_does_not_satisfy_suggestions() {
     let dir = fixture();
-    ok(
+    let confirmation = ok(
         &dir,
         &[
             "add",
@@ -1780,6 +1911,7 @@ fn pending_encounter_does_not_satisfy_suggestions() {
             "structural",
         ],
     );
+    assert_eq!(confirmation, "Added encounter pending-real\n");
     let text = ok(&dir, &["probe", "suggest", "--system", "pilot"]);
     assert!(
         text.contains("shift\tpilot\t") && text.contains("awaiting observation"),
@@ -1873,6 +2005,7 @@ fn import_checks_provenance_and_replaces_observation() {
         ],
     );
     assert_eq!(rows(&dir)[0]["report_head"], tip.trim());
+    assert_eq!(rows(&dir)[0]["git"]["commit"], tip.trim());
     assert_eq!(rows(&dir)[0]["report_base"], base.trim());
     assert_eq!(
         git(&dir, &["rev-parse", "refs/residual/probes/branch-trial"]),
