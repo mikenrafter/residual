@@ -3030,3 +3030,223 @@ fn round4_pin_follows_real_rebase_independently() {
         rebased
     );
 }
+
+// why: a committed rewrite must wait out a short index mutation instead of losing continuity.
+// catches: a single skipped amend permanently freezes its retained pin.
+#[test]
+fn round5_committed_amend_waits_for_index_lock() {
+    let dir = git_fixture();
+    add_pinned(&dir);
+    ok(&dir, &["generate", "hook"]);
+    git(&dir, &["checkout", "-q", "throwaway"]);
+    let lock = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(dir.path().join(".git/residual-probes-index.lock"))
+        .unwrap();
+    lock.lock().unwrap();
+    let child = Command::new("git")
+        .env("PATH", cli_path())
+        .args([
+            "-c",
+            "user.name=F",
+            "-c",
+            "user.email=f@x",
+            "commit",
+            "--amend",
+            "--allow-empty",
+            "-qm",
+            "rewritten",
+        ])
+        .current_dir(dir.path())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(250));
+    lock.unlock().unwrap();
+    assert!(child.wait_with_output().unwrap().status.success());
+    assert_eq!(
+        git(&dir, &["rev-parse", "refs/residual/probes/branch-trial"]),
+        git(&dir, &["rev-parse", "throwaway"])
+    );
+}
+
+// why: linked worktrees serialize only their small index updates, not their whole Git operation.
+// catches: concurrent amend transactions skipping the committed pin follow.
+#[test]
+fn round5_two_worktrees_amend_25_times_without_freezing_pins() {
+    let dir = git_fixture();
+    add_pinned(&dir);
+    let linked = dir.path().join("linked");
+    git(
+        &dir,
+        &[
+            "worktree",
+            "add",
+            "-qb",
+            "probe/two",
+            linked.to_str().unwrap(),
+        ],
+    );
+    ok(
+        &dir,
+        &[
+            "add",
+            "probe",
+            "--shortname",
+            "second",
+            "--stressor",
+            "shift",
+            "--system",
+            "pilot",
+            "--git-ref",
+            "probe/two",
+            "--break-condition",
+            "fail",
+        ],
+    );
+    ok(&dir, &["generate", "hook"]);
+    git(&dir, &["checkout", "-q", "throwaway"]);
+    std::thread::scope(|scope| {
+        for path in [dir.path(), linked.as_path()] {
+            scope.spawn(move || {
+                for i in 0..25 {
+                    let out = Command::new("git")
+                        .env("PATH", cli_path())
+                        .args([
+                            "-c",
+                            "user.name=F",
+                            "-c",
+                            "user.email=f@x",
+                            "commit",
+                            "--amend",
+                            "--allow-empty",
+                            "-qm",
+                            &format!("rewrite {i}"),
+                        ])
+                        .current_dir(path)
+                        .output()
+                        .unwrap();
+                    assert!(
+                        out.status.success(),
+                        "{}",
+                        String::from_utf8_lossy(&out.stderr)
+                    );
+                }
+            });
+        }
+    });
+    for (name, branch) in [("branch-trial", "throwaway"), ("second", "probe/two")] {
+        assert_eq!(
+            git(
+                &dir,
+                &["rev-parse", &format!("refs/residual/probes/{name}")]
+            ),
+            git(&dir, &["rev-parse", branch])
+        );
+    }
+}
+
+// why: a rename should finish its index update before announcing success under contention.
+// catches: branch and HEAD moving while sync fails and leaves the ledger on the old name.
+#[test]
+fn round5_rename_waits_for_index_lock() {
+    let dir = git_fixture();
+    add_pinned(&dir);
+    assert!(run(&dir, &["generate", "hook"]).status.success());
+    git(&dir, &["checkout", "-q", "throwaway"]);
+    let lock = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(dir.path().join(".git/residual-probes-index.lock"))
+        .unwrap();
+    lock.lock().unwrap();
+    let child = Command::new(env!("CARGO_BIN_EXE_residual"))
+        .env("PATH", cli_path())
+        .args(["probe", "rename", "branch-trial", "probe/after"])
+        .current_dir(dir.path())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(250));
+    lock.unlock().unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(String::from_utf8_lossy(&out.stdout).contains("Reattached probe"));
+    assert_eq!(rows(&dir)[0]["git_ref"], "refs/heads/probe/after");
+}
+
+// why: forced branch replacement is an intentional update of a recorded ref even with zero OLD.
+// catches: branch -f, checkout -B and switch -C leaving a pin at the discarded tip.
+#[test]
+fn round5_forced_branch_commands_follow_the_recorded_ref() {
+    for command in [
+        vec!["branch", "-f", "throwaway", "HEAD"],
+        vec!["checkout", "-B", "throwaway", "HEAD"],
+        vec!["switch", "-C", "throwaway", "HEAD"],
+    ] {
+        let dir = git_fixture();
+        add_pinned(&dir);
+        ok(&dir, &["generate", "hook"]);
+        git(&dir, &["checkout", "-q", "throwaway"]);
+        assert!(hooked_commit(&dir).status.success());
+        git(&dir, &["checkout", "-q", "--detach", "HEAD~1"]);
+        let target = git(&dir, &["rev-parse", "HEAD"]);
+        git(&dir, &command);
+        assert_eq!(
+            git(&dir, &["rev-parse", "refs/residual/probes/branch-trial"]),
+            target,
+            "{command:?}"
+        );
+    }
+}
+
+// why: a rename during rebase would strand Git's original branch reference.
+// catches: successful CLI rename causing rebase --continue to fail later.
+#[test]
+fn round5_rename_refuses_a_branch_in_rebase() {
+    let dir = git_fixture();
+    add_pinned(&dir);
+    ok(&dir, &["generate", "hook"]);
+    let state = dir.path().join(".git/rebase-merge");
+    fs::create_dir(&state).unwrap();
+    fs::write(state.join("head-name"), "refs/heads/throwaway\n").unwrap();
+    let out = run(&dir, &["probe", "rename", "branch-trial", "probe/after"]);
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("rebase"));
+    git(&dir, &["show-ref", "--verify", "refs/heads/throwaway"]);
+}
+
+// why: errors from multiple reference callbacks belong to one Git operation.
+// catches: corrupt-index diagnostics repeating in prepared and committed phases.
+#[test]
+fn round5_hook_unavailable_prints_once_per_git_command() {
+    let dir = git_fixture();
+    add_pinned(&dir);
+    ok(&dir, &["generate", "hook"]);
+    git(&dir, &["branch", "other"]);
+    fs::write(
+        dir.path().join(".git/residual-probes-index.json"),
+        "[{\"retired\":false,broken",
+    )
+    .unwrap();
+    let out = Command::new("git")
+        .env("PATH", cli_path())
+        .args(["branch", "-D", "other"])
+        .current_dir(dir.path())
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&out.stderr)
+            .matches("probe hook unavailable")
+            .count(),
+        1
+    );
+}
