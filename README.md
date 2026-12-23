@@ -495,9 +495,9 @@ Every automatic reattachment is announced. Expired and pruned probes neither
 follow branch updates nor exempt commits from verification. When several live
 probes share that commit, choose explicitly with
 `residual probe rename PROBE NEW-REF`. This command also handles a rename with
-no later commit. Atomic delete/create ref transactions reconnect eligible probe
-refs when the delete supplies its old object ID. Deletes with an unspecified old
-ID require explicit reattachment. Hook updates live in the common Git index;
+no later commit, and supports packed branches too. Other delete/create ref
+transactions reconnect eligible probe refs only when Git exposes the matching
+pair to the hook; otherwise use the CLI command. Hook updates live in the common Git index;
 ledger ref edits are deferred until an authorized residual mutation. A reused
 branch name cannot replace a pin with an unrelated tip. Explicit reassignment
 also requires ancestry and refuses protected refs unless `--force` acknowledges
