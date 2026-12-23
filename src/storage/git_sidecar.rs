@@ -121,7 +121,23 @@ pub enum ConfigSource {
     WalkUp,
 }
 
-/// Discover config following search order: parent-dir stealth → in-repo → walk up (bounded at /).
+/// Nearest ancestor of `start` (inclusive) that holds a `.git` entry — a directory in a
+/// normal checkout, a file in a linked worktree. Pure filesystem check so config
+/// discovery never shells out to git.
+fn git_toplevel(start: &Path) -> Option<PathBuf> {
+    start
+        .ancestors()
+        .find(|dir| dir.join(".git").exists())
+        .map(Path::to_path_buf)
+}
+
+/// Discover config following search order: parent-dir stealth → in-repo → walk up.
+///
+/// The walk-up is bounded at the git toplevel (or at `start` outside a git repo) and only
+/// adopts a `residual/` directory that holds `config.toml`, so an unrelated or half-made
+/// `residual/` in an ancestor directory is never mistaken for this repo's ledger. When
+/// nothing is configured the result points at `<bound>/residual`, which is where
+/// `residual init` creates it.
 pub fn discover_config(start: &Path) -> Result<ConfigDiscovery> {
     let mut base = start.to_path_buf();
     if base.is_file() {
@@ -150,25 +166,27 @@ pub fn discover_config(start: &Path) -> Result<ConfigDiscovery> {
         });
     }
 
-    // 3. Walk up from start for residual/ directory (bounded at filesystem root).
-    let mut dir = base;
-    loop {
-        let candidate = dir.join("residual");
-        if candidate.is_dir() {
+    // 3. Walk up to the repository boundary for a `residual/` that has a config.toml.
+    let bound = git_toplevel(&base).unwrap_or_else(|| base.clone());
+    for dir in base.ancestors() {
+        let config_path = dir.join("residual/config.toml");
+        if config_path.is_file() {
             return Ok(ConfigDiscovery {
-                config_path: candidate.join("config.toml"),
-                residual_dir: candidate,
+                config_path,
+                residual_dir: dir.join("residual"),
                 source: ConfigSource::WalkUp,
             });
         }
-        if !dir.pop() {
-            return Ok(ConfigDiscovery {
-                config_path: PathBuf::from("residual/config.toml"),
-                residual_dir: PathBuf::from("residual"),
-                source: ConfigSource::WalkUp,
-            });
+        if dir == bound {
+            break;
         }
     }
+
+    Ok(ConfigDiscovery {
+        config_path: bound.join("residual/config.toml"),
+        residual_dir: bound.join("residual"),
+        source: ConfigSource::WalkUp,
+    })
 }
 
 pub(super) fn git(repo_root: &Path) -> Command {
@@ -897,6 +915,115 @@ mod tests {
                 "must not escape temp sandbox"
             );
         }
+    }
+
+    /// A stray `residual/` husk (no config.toml) above the repo must never be adopted:
+    /// walk-up stops at the git toplevel.
+    #[test]
+    fn discover_walk_up_stops_at_git_toplevel_and_ignores_stray_ancestor_dir() {
+        let dir = tempdir().unwrap();
+        let parent = dir.path().join("parent");
+        let repo = parent.join("repo");
+        std::fs::create_dir_all(parent.join("residual/.git/hooks")).unwrap();
+        std::fs::create_dir_all(repo.join(".git")).unwrap();
+        std::fs::create_dir_all(repo.join("src/deep")).unwrap();
+
+        for start in [repo.clone(), repo.join("src/deep")] {
+            let discovery = discover_config(&start).unwrap();
+            assert_eq!(
+                discovery.residual_dir,
+                repo.join("residual"),
+                "stray ../residual must not be adopted (start {})",
+                start.display()
+            );
+            assert_eq!(discovery.config_path, repo.join("residual/config.toml"));
+        }
+    }
+
+    /// Fallback when nothing is configured is anchored at the toplevel, not cwd-relative,
+    /// so `residual init` from a subdirectory initializes the repo root.
+    #[test]
+    fn discover_fallback_is_anchored_at_git_toplevel() {
+        let dir = tempdir().unwrap();
+        let repo = dir.path().join("repo");
+        std::fs::create_dir_all(repo.join(".git")).unwrap();
+        std::fs::create_dir_all(repo.join("src")).unwrap();
+
+        let discovery = discover_config(&repo.join("src")).unwrap();
+        assert_eq!(discovery.residual_dir, repo.join("residual"));
+        assert_eq!(discovery.config_path, repo.join("residual/config.toml"));
+    }
+
+    /// A worktree has a `.git` file rather than a directory; it still bounds the walk.
+    #[test]
+    fn discover_walk_up_treats_gitfile_as_toplevel() {
+        let dir = tempdir().unwrap();
+        let parent = dir.path().join("parent");
+        let wt = parent.join("wt");
+        std::fs::create_dir_all(parent.join("residual")).unwrap();
+        std::fs::write(
+            parent.join("residual/config.toml"),
+            "format_version = \"v4\"\n",
+        )
+        .unwrap();
+        std::fs::create_dir_all(wt.join("src")).unwrap();
+        std::fs::write(wt.join(".git"), "gitdir: /nonexistent\n").unwrap();
+
+        // Explicit parent-stealth applies from the repo root...
+        let at_root = discover_config(&wt).unwrap();
+        assert_eq!(at_root.source, ConfigSource::ParentStealth);
+        // ...but a subdirectory walk-up must not climb past the toplevel to reach it.
+        let from_src = discover_config(&wt.join("src")).unwrap();
+        assert_eq!(from_src.residual_dir, wt.join("residual"));
+    }
+
+    /// Walk-up inside the repo still finds the repo's own configured `residual/`.
+    #[test]
+    fn discover_walk_up_finds_repo_residual_with_config_from_subdir() {
+        let dir = tempdir().unwrap();
+        let repo = dir.path().join("repo");
+        std::fs::create_dir_all(repo.join(".git")).unwrap();
+        std::fs::create_dir_all(repo.join("residual")).unwrap();
+        std::fs::write(
+            repo.join("residual/config.toml"),
+            "format_version = \"v4\"\n",
+        )
+        .unwrap();
+        std::fs::create_dir_all(repo.join("src/deep")).unwrap();
+
+        let discovery = discover_config(&repo.join("src/deep")).unwrap();
+        assert_eq!(discovery.source, ConfigSource::WalkUp);
+        assert_eq!(discovery.residual_dir, repo.join("residual"));
+    }
+
+    /// Outside any git repo the walk is bounded at the start directory.
+    #[test]
+    fn discover_without_git_repo_is_bounded_at_start_dir() {
+        let dir = tempdir().unwrap();
+        let start = dir.path().join("a/b");
+        std::fs::create_dir_all(dir.path().join("a/residual")).unwrap();
+        std::fs::create_dir_all(&start).unwrap();
+
+        let discovery = discover_config(&start).unwrap();
+        assert_eq!(discovery.residual_dir, start.join("residual"));
+    }
+
+    /// A same-named directory without config.toml is not a residual ledger.
+    #[test]
+    fn discover_walk_up_skips_residual_dir_lacking_config_toml() {
+        let dir = tempdir().unwrap();
+        let repo = dir.path().join("repo");
+        std::fs::create_dir_all(repo.join(".git")).unwrap();
+        std::fs::create_dir_all(repo.join("sub/residual")).unwrap();
+        std::fs::create_dir_all(repo.join("residual")).unwrap();
+        std::fs::write(
+            repo.join("residual/config.toml"),
+            "format_version = \"v4\"\n",
+        )
+        .unwrap();
+
+        let discovery = discover_config(&repo.join("sub/inner")).unwrap();
+        assert_eq!(discovery.residual_dir, repo.join("residual"));
     }
 
     #[test]
