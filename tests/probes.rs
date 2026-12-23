@@ -1531,6 +1531,23 @@ fn hook_tracks_tip_and_retains_deleted_work() {
         git(&dir, &["rev-parse", "refs/residual/probes/branch-trial"]),
         tip
     );
+    ok(
+        &dir,
+        &[
+            "update",
+            "probe",
+            "--shortname",
+            "branch-trial",
+            "--notes",
+            "branch deleted",
+        ],
+    );
+    assert_eq!(
+        git(&dir, &["rev-parse", "refs/residual/probes/branch-trial"]),
+        tip,
+        "editing notes after deletion must not rewind the retained commit"
+    );
+    assert_eq!(rows(&dir)[0]["git"]["commit"], tip.trim());
     git(&dir, &["branch", "throwaway", tip.trim()]);
     fs::remove_file(dir.path().join(".git/hooks/reference-transaction")).unwrap();
     let later = git(
@@ -1554,6 +1571,15 @@ fn hook_tracks_tip_and_retains_deleted_work() {
     assert_eq!(
         git(&dir, &["rev-parse", "refs/residual/probes/branch-trial"]),
         later
+    );
+    ok(
+        &dir,
+        &["probe", "expire", "branch-trial", "--reason", "complete"],
+    );
+    assert_eq!(
+        git(&dir, &["rev-parse", "refs/residual/probes/branch-trial"]),
+        later,
+        "expiry after deletion must not rewind the retained commit"
     );
     git(&dir, &["config", "residual.probes.blockDelete", "true"]);
     git(&dir, &["branch", "unrelated"]);
