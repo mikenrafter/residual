@@ -1543,6 +1543,8 @@ fn probe_worktree_admin(repo: &Path, path: &str) -> Option<std::path::PathBuf> {
                     } else {
                         entry.path().join(backlink)
                     };
+                    // Lexical `..` ignores symlinks; manually edited symlink crossings
+                    // can miss this match and fall through to the warning path.
                     let mut normalized = std::path::PathBuf::new();
                     for component in absolute.components() {
                         match component {

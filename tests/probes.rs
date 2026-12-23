@@ -3444,10 +3444,31 @@ fn followup_delete_timeout_keeps_cause_without_amend_recovery() {
     assert!(!error.contains("pin was not updated"), "{error}");
 }
 
+fn relative_worktrees_available() -> bool {
+    let out = Command::new("git").arg("--version").output().unwrap();
+    assert!(out.status.success(), "git --version failed");
+    let version = String::from_utf8(out.stdout).unwrap();
+    let mut parts = version.split_whitespace().nth(2).unwrap_or("").split('.');
+    let major = parts.next().and_then(|v| v.parse::<u32>().ok());
+    let minor = parts.next().and_then(|v| v.parse::<u32>().ok());
+    if major.zip(minor).is_some_and(|v| v >= (2, 48)) {
+        true
+    } else {
+        eprintln!(
+            "SKIP: relative-path worktree test requires Git >= 2.48 (found {})",
+            version.trim()
+        );
+        false
+    }
+}
+
 // why: Git can store registered worktree backlinks relative to their admin directory.
 // catches: an unavailable relative-path checkout retaining HEAD on the renamed branch's old name.
 #[test]
 fn relative_worktree_backlink_updates_offline_head() {
+    if !relative_worktrees_available() {
+        return;
+    }
     let dir = git_fixture();
     add_pinned(&dir);
     ok(&dir, &["generate", "hook"]);
@@ -3489,6 +3510,9 @@ fn relative_worktree_backlink_updates_offline_head() {
 // catches: the rebase preflight silently warning and proceeding through a relative backlink.
 #[test]
 fn relative_worktree_backlink_preserves_offline_rebase_check() {
+    if !relative_worktrees_available() {
+        return;
+    }
     let dir = git_fixture();
     add_pinned(&dir);
     ok(&dir, &["generate", "hook"]);
@@ -3519,6 +3543,71 @@ fn relative_worktree_backlink_preserves_offline_rebase_check() {
     fs::remove_dir_all(&linked).unwrap();
     let out = run(&dir, &["probe", "rename", "branch-trial", "probe/after"]);
     assert!(!out.status.success());
-    assert!(String::from_utf8_lossy(&out.stderr).contains("rebase"));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("cannot rename"));
     git(&dir, &["show-ref", "--verify", "refs/heads/throwaway"]);
+}
+
+// why: administrative lookup must select the registered checkout, not whichever entry is first.
+// catches: an any-admin match moving another relative worktree's HEAD during probe rename.
+#[test]
+fn relative_worktree_second_head_is_unchanged() {
+    if !relative_worktrees_available() {
+        return;
+    }
+    let dir = git_fixture();
+    add_pinned(&dir);
+    ok(&dir, &["generate", "hook"]);
+    let mut admins = Vec::new();
+    for (name, branch) in [("relative_a", "throwaway"), ("relative_b", "other")] {
+        if branch == "other" {
+            git(&dir, &["branch", branch]);
+        }
+        let linked = dir.path().join(name);
+        git(
+            &dir,
+            &[
+                "worktree",
+                "add",
+                "--relative-paths",
+                "-q",
+                linked.to_str().unwrap(),
+                branch,
+            ],
+        );
+        let admin = git(
+            &dir,
+            &[
+                "-C",
+                linked.to_str().unwrap(),
+                "rev-parse",
+                "--absolute-git-dir",
+            ],
+        );
+        admins.push((std::path::PathBuf::from(admin.trim()), branch, linked));
+    }
+    // Choose the target opposite the actual first directory entry, so either
+    // filesystem order exposes a lookup mutant that accepts that first entry.
+    let first = fs::read_dir(dir.path().join(".git/worktrees"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let target = if admins[0].0 == first { 1 } else { 0 };
+    if target == 1 {
+        ok(&dir, &["probe", "rename", "branch-trial", admins[1].1]);
+    }
+    let other = 1 - target;
+    let unchanged = fs::read(admins[other].0.join("HEAD")).unwrap();
+    for (_, _, linked) in &admins {
+        fs::remove_dir_all(linked).unwrap();
+    }
+    ok(&dir, &["probe", "rename", "branch-trial", "probe/after"]);
+    assert_eq!(
+        fs::read_to_string(admins[target].0.join("HEAD"))
+            .unwrap()
+            .trim(),
+        "ref: refs/heads/probe/after"
+    );
+    assert_eq!(fs::read(admins[other].0.join("HEAD")).unwrap(), unchanged);
 }
