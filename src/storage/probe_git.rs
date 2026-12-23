@@ -761,7 +761,12 @@ fn guard_transaction(transaction_state: &str) -> Result<bool> {
                 && !deleting
                 && !protected_ref(&repo, e.system_ref.as_deref(), fields[2])
             {
-                if let Some(commit) = safe_tip(&repo, &e.shortname, Some(fields[1].into())) {
+                let target = if retained_commit(&repo, &e.shortname).as_deref() == Some(fields[0]) {
+                    Some(fields[1].to_owned())
+                } else {
+                    safe_tip(&repo, &e.shortname, Some(fields[1].into()))
+                };
+                if let Some(commit) = target {
                     probes::git_output(&repo, &["update-ref", &pin, &commit])?;
                 }
             }
