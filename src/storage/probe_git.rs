@@ -50,6 +50,10 @@ struct IndexEntry {
     #[serde(default)]
     system_ref: Option<String>,
     #[serde(default)]
+    system_base: Option<String>,
+    #[serde(default)]
+    detached_from: Option<String>,
+    #[serde(default)]
     detached_refs: BTreeSet<String>,
     #[serde(default)]
     pending: bool,
@@ -586,6 +590,11 @@ pub fn sync(dir: &Path, p: &Probe) -> Result<()> {
             max_age_days: p.git.max_age_days,
             prefix: p.git.branch_prefix.clone().unwrap_or("probe/".into()),
             system_ref: p.git.system_ref.clone(),
+            system_base: p.git.system_base.clone(),
+            detached_from: previous
+                .as_ref()
+                .and_then(|e| e.detached_from.clone())
+                .filter(|_| p.git.branch.is_none()),
             detached_refs: previous
                 .as_ref()
                 .filter(|e| !e.retired && p.git.branch.is_none())
@@ -634,14 +643,10 @@ pub fn unpin(dir: &Path, p: &Probe) -> Result<()> {
     }
     write_index(repo, &entries)
 }
-/// The dispatcher reserves exit 3 for a confirmed live-branch deletion in block mode.
-/// All operational failures are warnings: Git must remain usable after upgrades or corruption.
+/// Reserve exit 3 for a confirmed live branch deletion under block policy.
 pub fn guard(transaction_state: &str) -> Result<()> {
     match guard_transaction(transaction_state) {
-        Ok(true) => {
-            eprintln!("residual: blocked live probe branch deletion; expire or explicitly reattach the evidence before deleting its branch");
-            std::process::exit(3)
-        }
+        Ok(true) => std::process::exit(3),
         Ok(false) => {}
         Err(error) => eprintln!("residual: probe hook unavailable: {error}; allowing transaction"),
     }
@@ -656,13 +661,79 @@ fn live(e: &IndexEntry) -> bool {
             .zip(e.max_age_days)
             .is_none_or(|(d, n)| (Local::now().date_naive() - d).num_days() < i64::from(n))
 }
+fn block_policy(repo: &Path) -> bool {
+    probes::git_output(
+        repo,
+        &["config", "--bool", "--get", "residual.probes.blockDelete"],
+    )
+    .ok()
+    .as_deref()
+    .map(|v| v == "true")
+    .unwrap_or_else(|| std::env::var("RESIDUAL_PROBE_BLOCK_DEFAULT").as_deref() == Ok("1"))
+}
+fn zero(oid: &str) -> bool {
+    !oid.is_empty() && oid.bytes().all(|c| c == b'0')
+}
+fn paired_rename(fields: &[&str], events: &[Vec<&str>]) -> bool {
+    !zero(fields[0])
+        && events.iter().any(|v| {
+            v[2] != fields[2] && v[2].starts_with("refs/heads/") && v[1] == fields[0] && zero(v[0])
+        })
+}
+// Packed refs emit a nested delete-only transaction even inside an atomic rename.
+// The CLI supplies exact process-scoped intent so only that expected delete is exempt.
+fn explicit_rename(repo: &Path, fields: &[&str]) -> bool {
+    let Ok(intent) = std::env::var("RESIDUAL_PROBE_RENAME") else {
+        return false;
+    };
+    let values: Vec<_> = intent.lines().collect();
+    values.len() == 3
+        && values[0] == fields[2]
+        && values[1] != fields[2]
+        && values[1].starts_with("refs/heads/")
+        && probes::git_output(repo, &["check-ref-format", values[1]]).is_ok()
+        && (fields[0] == values[2]
+            || (zero(fields[0])
+                && probes::git_output(repo, &["rev-parse", "--verify", fields[2]])
+                    .is_ok_and(|tip| tip == values[2])))
+}
+fn real_delete(repo: &Path, fields: &[&str], events: &[Vec<&str>]) -> Result<bool> {
+    if !fields[2].starts_with("refs/heads/")
+        || !zero(fields[1])
+        || paired_rename(fields, events)
+        || explicit_rename(repo, fields)
+    {
+        return Ok(false);
+    }
+    // Packing removes a loose copy while preserving the identical packed ref.
+    // Actual packed deletion also emits an unconditional (zero-old) transaction.
+    Ok(zero(fields[0])
+        || !std::fs::read_to_string(common(repo)?.join("packed-refs"))
+            .unwrap_or_default()
+            .lines()
+            .any(|line| {
+                line.split_once(' ')
+                    .is_some_and(|(oid, r)| oid == fields[0] && r == fields[2])
+            }))
+}
+fn block_message(e: &IndexEntry, detail: &str) {
+    let branch = e.branch.strip_prefix("refs/heads/").unwrap_or(&e.branch);
+    let destination = format!(
+        "{}{}-renamed",
+        if e.prefix.is_empty() {
+            "probe/"
+        } else {
+            &e.prefix
+        },
+        e.shortname
+    );
+    eprintln!("residual: blocked: {branch} is a live probe branch ({detail}); to rename it, run `residual probe rename {} {destination}`; to delete it, run `residual probe expire {} --reason REASON`", e.shortname, e.shortname);
+}
 fn guard_transaction(transaction_state: &str) -> Result<bool> {
     if !matches!(transaction_state, "prepared" | "committed") {
         return Ok(false);
     }
     let repo = std::env::current_dir()?;
-    let _lock = IndexLock::acquire(&repo)?;
-    let mut entries = index_entries(&repo)?;
     let mut input = String::new();
     std::io::stdin().read_to_string(&mut input)?;
     let events: Vec<Vec<&str>> = input
@@ -670,6 +741,30 @@ fn guard_transaction(transaction_state: &str) -> Result<bool> {
         .map(|line| line.split_whitespace().collect())
         .filter(|v: &Vec<&str>| v.len() == 3)
         .collect();
+    let block = block_policy(&repo);
+    let _lock = match IndexLock::acquire(&repo) {
+        Ok(lock) => lock,
+        Err(error) => {
+            // The index is atomically replaced, so a read-only snapshot is safe under contention.
+            // No operational failure may block an unconfirmed or unrelated transaction.
+            if transaction_state == "prepared" && block {
+                let entries = index_entries(&repo)?;
+                for fields in &events {
+                    if real_delete(&repo, fields, &events)? {
+                        if let Some(e) = entries.iter().find(|e| live(e) && e.branch == fields[2]) {
+                            block_message(
+                                e,
+                                "probe index busy; retry after the other mutation completes",
+                            );
+                            return Ok(true);
+                        }
+                    }
+                }
+            }
+            return Err(error);
+        }
+    };
+    let mut entries = index_entries(&repo)?;
     if transaction_state == "committed" {
         let mut changed = false;
         for e in &mut entries {
@@ -677,16 +772,21 @@ fn guard_transaction(transaction_state: &str) -> Result<bool> {
                 && !e.branch.is_empty()
                 && probes::git_output(&repo, &["rev-parse", "--verify", &e.branch]).is_err()
             {
-                e.branch.clear();
-                if e.detached_refs.is_empty() {
-                    e.detached_refs = branches(&repo);
-                }
+                e.detached_from = Some(std::mem::take(&mut e.branch));
+                e.detached_refs = branches(&repo)
+                    .into_iter()
+                    .filter(|r| {
+                        !events
+                            .iter()
+                            .any(|v| zero(v[0]) && !zero(v[1]) && v[2] == r)
+                    })
+                    .collect();
                 e.pending = true;
                 changed = true;
             }
         }
         for fields in &events {
-            if !fields[2].starts_with("refs/heads/") || fields[1].bytes().all(|c| c == b'0') {
+            if !fields[2].starts_with("refs/heads/") || zero(fields[1]) {
                 continue;
             }
             let candidates: Vec<usize> = entries
@@ -694,30 +794,22 @@ fn guard_transaction(transaction_state: &str) -> Result<bool> {
                 .enumerate()
                 .filter(|(_, e)| live(e))
                 .filter(|(_, e)| {
-                    // Only a newly created experiment ref may acquire a detached identity.
-                    !e.prefix.is_empty()
-                        && fields[2]
-                            .strip_prefix("refs/heads/")
-                            .is_some_and(|r| r.starts_with(&e.prefix))
-                        && !e.detached_refs.contains(fields[2])
+                    (e.detached_from.as_deref() == Some(fields[2])
+                        || (!e.prefix.is_empty()
+                            && fields[2]
+                                .strip_prefix("refs/heads/")
+                                .is_some_and(|r| r.starts_with(&e.prefix))))
+                        && (!e.detached_refs.contains(fields[2])
+                            || events.iter().any(|v| zero(v[1]) && v[0] == fields[1]))
                         && !protected_ref(&repo, e.system_ref.as_deref(), fields[2])
                 })
                 .filter(|(_, e)| {
-                    probes::git_output(
-                        &repo,
-                        &[
-                            "rev-parse",
-                            "--verify",
-                            &format!("refs/residual/probes/{}", e.shortname),
-                        ],
-                    )
-                    .is_ok_and(|pin| {
+                    retained_commit(&repo, &e.shortname).is_some_and(|pin| {
                         pin == fields[0]
-                            || (fields[0].bytes().all(|c| c == b'0')
+                            || (zero(fields[0])
                                 && pin == fields[1]
-                                && events
-                                    .iter()
-                                    .any(|v| v[1].bytes().all(|c| c == b'0') && v[0] == pin))
+                                && (e.detached_from.as_deref() == Some(fields[2])
+                                    || events.iter().any(|v| zero(v[1]) && v[0] == pin)))
                     })
                 })
                 .map(|(i, _)| i)
@@ -732,8 +824,20 @@ fn guard_transaction(transaction_state: &str) -> Result<bool> {
                 continue;
             }
             if let Some(&i) = candidates.first() {
-                eprintln!("residual: reattached probe {} to {}; ledger update deferred until an authorized residual mutation",entries[i].shortname,fields[2]);
+                let e = &entries[i];
+                let same_name = e.detached_from.as_deref() == Some(fields[2]);
+                let atomic = events.iter().any(|v| zero(v[1]) && v[0] == fields[1]);
+                let has_work = retained_commit(&repo, &e.shortname)
+                    .zip(e.system_base.as_ref())
+                    .is_some_and(|(pin, base)| pin != *base);
+                // Shared source content alone cannot identify a renamed experiment.
+                if !same_name && !atomic && !has_work {
+                    continue;
+                }
+                eprintln!("residual: reattached probe {} to {}; ledger update deferred until an authorized residual mutation", e.shortname, fields[2]);
                 entries[i].branch = fields[2].into();
+                entries[i].detached_refs.clear();
+                entries[i].detached_from = None;
                 entries[i].pending = true;
                 changed = true;
             }
@@ -746,124 +850,95 @@ fn guard_transaction(transaction_state: &str) -> Result<bool> {
     let mut warnings_changed = false;
     let operation = std::env::var("RESIDUAL_PROBE_OPERATION").unwrap_or_default();
     let now = chrono::Utc::now().timestamp();
-    for line in input.lines() {
-        let fields: Vec<_> = line.split_whitespace().collect();
-        if fields.len() != 3 || !fields[2].starts_with("refs/heads/") {
+    for fields in &events {
+        if !fields[2].starts_with("refs/heads/") {
             continue;
         }
-        let deleting = !fields[1].is_empty() && fields[1].bytes().all(|c| c == b'0');
         for e in entries
             .iter_mut()
             .filter(|e| e.branch == fields[2] && live(e))
         {
             let pin = format!("refs/residual/probes/{}", e.shortname);
             if transaction_state == "committed"
-                && !deleting
+                && !zero(fields[1])
                 && !protected_ref(&repo, e.system_ref.as_deref(), fields[2])
             {
-                let target = if retained_commit(&repo, &e.shortname).as_deref() == Some(fields[0]) {
+                // Git supplied the expected previous tip: this is a rewrite of the
+                // same recorded ref, not adoption of a ref after absence.
+                let commit = if retained_commit(&repo, &e.shortname).as_deref() == Some(fields[0]) {
                     Some(fields[1].to_owned())
                 } else {
                     safe_tip(&repo, &e.shortname, Some(fields[1].into()))
                 };
-                if let Some(commit) = target {
+                if let Some(commit) = commit {
                     probes::git_output(&repo, &["update-ref", &pin, &commit])?;
                 }
             }
-            if transaction_state != "prepared" || !deleting {
+            if transaction_state != "prepared" || !real_delete(&repo, fields, &events)? {
                 continue;
             }
-            // Packed-ref pruning removes only the loose copy. Real packed deletions
-            // also issue an unconditional (zero-old) packed transaction.
-            if !fields[0].bytes().all(|c| c == b'0')
-                && std::fs::read_to_string(common(&repo)?.join("packed-refs"))
-                    .unwrap_or_default()
-                    .lines()
-                    .any(|line| {
-                        line.split_once(' ')
-                            .is_some_and(|(oid, r)| oid == fields[0] && r == fields[2])
-                    })
-            {
-                continue;
-            }
-            if events.iter().any(|v| {
-                v[2] != fields[2]
-                    && v[2].starts_with("refs/heads/")
-                    && v[1] == fields[0]
-                    && v[0].bytes().all(|c| c == b'0')
-            }) {
-                continue;
-            }
-
-            // Unconditional deletes can report an all-zero old OID (Git 2.55).
-            let deleted_tip = if fields[0].bytes().all(|c| c == b'0') {
-                probes::git_output(&repo, &["rev-parse", "--verify", fields[2]]).ok()
-            } else {
-                Some(fields[0].to_owned())
-            };
-            // Refresh before deletion too: this retains work made before hook installation.
-            let target = safe_tip(&repo, &e.shortname, deleted_tip.clone());
-            let retained = probes::git_output(&repo, &["rev-parse", "--verify", &pin]);
-            let retained = if target.is_none() || retained.as_ref().ok() == target.as_ref() {
-                retained
-            } else {
-                probes::git_output(
-                    &repo,
-                    &["update-ref", &pin, target.as_deref().unwrap_or_default()],
-                )
-                .and_then(|_| probes::git_output(&repo, &["rev-parse", "--verify", &pin]))
-            };
-            let aged = e
-                .created
-                .as_ref()
-                .and_then(|v| NaiveDate::parse_from_str(v, "%Y-%m-%d").ok())
-                .zip(e.max_age_days)
-                .is_some_and(|(date, days)| {
-                    (Local::now().date_naive() - date).num_days() >= i64::from(days)
-                });
-            if expired(e.expires.as_deref())? || aged {
-                continue;
-            }
-            let retention = match retained {
-                Ok(sha) => format!(
-                    "pinned commit {sha} ({})",
-                    if deleted_tip.as_ref() == Some(&sha) {
-                        "matches deleted tip"
-                    } else if deleted_tip.is_none() {
-                        "deleted tip unavailable"
-                    } else {
-                        "differs from deleted tip"
-                    }
-                ),
-                Err(error) => format!("commit could not be pinned: {error}"),
-            };
             let duplicate = !operation.is_empty()
                 && e.last_warning
                     .as_ref()
                     .is_some_and(|(id, time)| id == &operation && now - *time < 30);
+            live_deletion = true;
+            if block {
+                if !duplicate {
+                    let tip = if zero(fields[0]) {
+                        probes::git_output(&repo, &["rev-parse", "--verify", fields[2]]).ok()
+                    } else {
+                        Some(fields[0].to_owned())
+                    };
+                    let detail = retained_commit(&repo, &e.shortname)
+                        .map(|sha| {
+                            format!(
+                                "pinned commit {sha}; {} current tip",
+                                if tip.as_ref() == Some(&sha) {
+                                    "matches"
+                                } else {
+                                    "differs from"
+                                }
+                            )
+                        })
+                        .unwrap_or_else(|| "no retained commit is available".into());
+                    block_message(e, &detail);
+                }
+            } else {
+                let deleted_tip = if zero(fields[0]) {
+                    probes::git_output(&repo, &["rev-parse", "--verify", fields[2]]).ok()
+                } else {
+                    Some(fields[0].to_owned())
+                };
+                if let Some(target) = safe_tip(&repo, &e.shortname, deleted_tip.clone()) {
+                    if retained_commit(&repo, &e.shortname).as_ref() != Some(&target) {
+                        probes::git_output(&repo, &["update-ref", &pin, &target])?;
+                    }
+                }
+                let retention = retained_commit(&repo, &e.shortname)
+                    .map(|sha| {
+                        format!(
+                            "pinned commit {sha} ({})",
+                            if deleted_tip.as_ref() == Some(&sha) {
+                                "matches deleted tip"
+                            } else {
+                                "differs from deleted tip"
+                            }
+                        )
+                    })
+                    .unwrap_or_else(|| "commit could not be pinned".into());
+                if !duplicate {
+                    eprintln!("residual: branch {} was deleted or renamed; {} stays pinned for live probe {}", e.branch, retention, e.shortname);
+                }
+            }
             if !duplicate {
-                eprintln!(
-                    "residual: branch {} was deleted or renamed; {} stays pinned for live probe {}",
-                    e.branch, retention, e.shortname
-                );
                 e.last_warning = Some((operation.clone(), now));
                 warnings_changed = true;
             }
-            live_deletion = true;
         }
     }
     if warnings_changed {
         write_index(&repo, &entries)?;
     }
-    let explicit = probes::git_output(
-        &repo,
-        &["config", "--bool", "--get", "residual.probes.blockDelete"],
-    )
-    .ok();
-    let block = explicit
-        .as_deref()
-        .map(|v| v == "true")
-        .unwrap_or_else(|| std::env::var("RESIDUAL_PROBE_BLOCK_DEFAULT").as_deref() == Ok("1"));
     Ok(live_deletion && block)
 }
 
@@ -948,7 +1023,10 @@ pub fn is_probe_branch(cfg: &crate::config::Config) -> Result<bool> {
             .iter()
             .any(|e| live(e) && !protected_ref(&cfg.repo_root, e.system_ref.as_deref(), &branch)));
     }
-    if entries.iter().any(|e| e.branch.is_empty() && e.detached_refs.contains(&branch)) {
+    if entries
+        .iter()
+        .any(|e| e.branch.is_empty() && e.detached_refs.contains(&branch))
+    {
         return Ok(false);
     }
     let prefix = super::config::probe_branch_prefix(&cfg.config_path)?;
