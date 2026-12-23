@@ -2532,7 +2532,7 @@ fn reused_branch_and_rename_preserve_retained_work() {
     git(&dir, &["update-ref", "refs/heads/throwaway", tip.trim()]);
     git(&dir, &["branch", "-D", "throwaway"]);
     git(&dir, &["branch", "throwaway", "HEAD"]);
-    ok(
+    let update = run(
         &dir,
         &[
             "update",
@@ -2543,6 +2543,8 @@ fn reused_branch_and_rename_preserve_retained_work() {
             "reused",
         ],
     );
+    assert!(update.status.success());
+    assert!(String::from_utf8_lossy(&update.stderr).contains("keeping retained commit"));
     assert_eq!(
         git(&dir, &["rev-parse", "refs/residual/probes/branch-trial"]),
         tip

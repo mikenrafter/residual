@@ -544,6 +544,16 @@ pub fn sync(dir: &Path, p: &Probe) -> Result<()> {
         "probe shortname '{}' is already retained by another ledger in this repo",
         p.shortname
     );
+    if p.git.branch.is_none() && !p.git_ref.is_empty() {
+        let former = p.git_ref.strip_prefix("refs/heads/").unwrap_or(&p.git_ref);
+        if let Ok(tip) = probes::git_output(
+            repo,
+            &["rev-parse", "--verify", &format!("refs/heads/{former}")],
+        ) {
+            // Diagnose reuse without assigning that ref to detached evidence.
+            let _ = safe_tip(repo, &p.shortname, Some(tip));
+        }
+    }
     let proposed = p
         .git
         .branch
