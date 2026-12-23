@@ -394,7 +394,7 @@ fn index_entries(repo: &Path) -> Result<Vec<IndexEntry>> {
     if !path.exists() {
         return Ok(vec![]);
     }
-    Ok(serde_json::from_slice(&std::fs::read(&path)?).with_context(|| format!("invalid probe index {}; restore its backup, or remove it and re-save every ledger probe with residual update probe --shortname NAME",path.display()))?)
+    serde_json::from_slice(&std::fs::read(&path)?).with_context(|| format!("invalid probe index {}; restore its backup, or remove it and re-save every ledger probe with residual update probe --shortname NAME",path.display()))
 }
 fn write_index(repo: &Path, entries: &[IndexEntry]) -> Result<()> {
     let path = common(repo)?.join("residual-probes-index.json");
@@ -538,12 +538,11 @@ pub fn guard(transaction_state: &str) -> Result<()> {
 }
 fn live(e: &IndexEntry) -> bool {
     !expired(e.expires.as_deref()).unwrap_or(true)
-        && !e
-            .created
+        && e.created
             .as_ref()
             .and_then(|v| NaiveDate::parse_from_str(v, "%Y-%m-%d").ok())
             .zip(e.max_age_days)
-            .is_some_and(|(d, n)| (Local::now().date_naive() - d).num_days() >= i64::from(n))
+            .is_none_or(|(d, n)| (Local::now().date_naive() - d).num_days() < i64::from(n))
 }
 fn reattach_record(repo: &Path, e: &IndexEntry, branch: &str, commit: &str) -> Result<()> {
     let original = std::env::current_dir()?;
