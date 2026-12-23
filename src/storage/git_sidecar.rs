@@ -127,8 +127,15 @@ pub enum ConfigSource {
 fn git_toplevel(start: &Path) -> Option<PathBuf> {
     start
         .ancestors()
-        .find(|dir| dir.join(".git").exists())
+        .find(|dir| is_git_marker(&dir.join(".git")))
         .map(Path::to_path_buf)
+}
+
+/// A real repository marker: a `.git` file (linked worktree or submodule) or a `.git`
+/// directory that holds `HEAD`. An empty or half-made `.git` directory, such as a stray one
+/// left in a shared temp dir, does not bound discovery.
+fn is_git_marker(dot_git: &Path) -> bool {
+    dot_git.is_file() || dot_git.join("HEAD").is_file()
 }
 
 /// Discover config following search order: parent-dir stealth → in-repo → walk up.
@@ -926,6 +933,7 @@ mod tests {
         let repo = parent.join("repo");
         std::fs::create_dir_all(parent.join("residual/.git/hooks")).unwrap();
         std::fs::create_dir_all(repo.join(".git")).unwrap();
+        std::fs::write(repo.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
         std::fs::create_dir_all(repo.join("src/deep")).unwrap();
 
         for start in [repo.clone(), repo.join("src/deep")] {
@@ -947,6 +955,7 @@ mod tests {
         let dir = tempdir().unwrap();
         let repo = dir.path().join("repo");
         std::fs::create_dir_all(repo.join(".git")).unwrap();
+        std::fs::write(repo.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
         std::fs::create_dir_all(repo.join("src")).unwrap();
 
         let discovery = discover_config(&repo.join("src")).unwrap();
@@ -983,6 +992,7 @@ mod tests {
         let dir = tempdir().unwrap();
         let repo = dir.path().join("repo");
         std::fs::create_dir_all(repo.join(".git")).unwrap();
+        std::fs::write(repo.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
         std::fs::create_dir_all(repo.join("residual")).unwrap();
         std::fs::write(
             repo.join("residual/config.toml"),
@@ -1014,6 +1024,7 @@ mod tests {
         let dir = tempdir().unwrap();
         let repo = dir.path().join("repo");
         std::fs::create_dir_all(repo.join(".git")).unwrap();
+        std::fs::write(repo.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
         std::fs::create_dir_all(repo.join("sub/residual")).unwrap();
         std::fs::create_dir_all(repo.join("residual")).unwrap();
         std::fs::write(
