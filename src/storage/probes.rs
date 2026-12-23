@@ -1501,6 +1501,11 @@ fn move_probe_branch(repo: &Path, old: &str, new: &str, tip: &str) -> Result<()>
         String::from_utf8_lossy(&output.stderr)
     );
     for path in heads {
+        if !Path::new(path).is_dir()
+            || git_output(Path::new(path), &["rev-parse", "--git-dir"]).is_err()
+        {
+            continue;
+        }
         git_output(Path::new(path), &["symbolic-ref", "HEAD", new]).with_context(|| {
             format!(
                 "branch moved to {new}; restore HEAD in {path} with git symbolic-ref HEAD {new}"
