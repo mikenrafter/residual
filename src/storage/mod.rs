@@ -308,7 +308,7 @@ fn dismiss_entry(dir: &Path, target: DismissTarget) -> Result<()> {
 
 fn update_entry(dir: &Path, target: UpdateTarget) -> Result<()> {
     match target {
-        UpdateTarget::Probe(args) => probes::save(dir, args, false)?, 
+        UpdateTarget::Probe(args) => probes::save(dir, *args, false)?,
         UpdateTarget::Stressor {
             shortname,
             description,
@@ -526,7 +526,7 @@ fn remove_entry(dir: &Path, target: RemoveTarget) -> Result<()> {
 
 fn add_entry(dir: &Path, target: AddTarget) -> Result<()> {
     match target {
-        AddTarget::Probe(args) => probes::save(dir, args, true)?, 
+        AddTarget::Probe(args) => probes::save(dir, *args, true)?,
         AddTarget::Stressor {
             description,
             attractor_shortname,

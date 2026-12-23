@@ -218,6 +218,14 @@ pub fn parse_sidecar_section(toml_str: &str) -> Result<SidecarStorageConfig> {
     })
 }
 
+/// Probe age policy is stored with each run; later edits choose defaults for new evidence.
+pub fn probe_max_age_days(config_path: &std::path::Path) -> Result<u32> {
+    if !config_path.exists() { return Ok(30) }
+    let policy: toml::Value = toml::from_str(&std::fs::read_to_string(config_path)?)?;
+    let configured = policy.get("probes").and_then(|v| v.get("max_age_days")).map(|v| v.as_integer().context("probes.max_age_days must be an integer")).transpose()?;
+    match configured { Some(days) => u32::try_from(days).context("probes.max_age_days must be nonnegative"), None => Ok(30) }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -389,12 +397,4 @@ walk_reminder_interval_days = 14
         assert!(both.branch_mode);
         assert!(!both.worktree_branch);
     }
-}
-
-/// Probe age policy is stored with each run; later edits choose defaults for new evidence.
-pub fn probe_max_age_days(config_path: &std::path::Path) -> Result<u32> {
-    if !config_path.exists() { return Ok(30) }
-    let policy: toml::Value = toml::from_str(&std::fs::read_to_string(config_path)?)?;
-    let configured = policy.get("probes").and_then(|v| v.get("max_age_days")).map(|v| v.as_integer().context("probes.max_age_days must be an integer")).transpose()?;
-    match configured { Some(days) => u32::try_from(days).context("probes.max_age_days must be nonnegative"), None => Ok(30) }
 }

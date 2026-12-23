@@ -330,7 +330,7 @@ pub enum SkillCommand {
 pub enum AddTarget {
     /// Snapshot predicted components before running a stressor experiment.
     #[command(visible_alias = "evidence")]
-    Probe(crate::storage::probes::ProbeArgs),
+    Probe(Box<crate::storage::probes::ProbeArgs>),
     /// Add a stressor force. Process: whole-system-residue first — record outcomes.
     /// Map components via `residual add residue --shortname … --component-shortname …`.
     Stressor {
@@ -583,7 +583,7 @@ pub enum ForceCommand {
 pub enum UpdateTarget {
     /// Record observed coupling and cost; preserves the prediction snapshot.
     #[command(visible_alias = "evidence")]
-    Probe(crate::storage::probes::ProbeArgs),
+    Probe(Box<crate::storage::probes::ProbeArgs>),
     /// Update a stressor force in place; also folds residues.csv couplings.
     Stressor {
         /// Shortname of the stressor to update (as set by `--shortname` on add).

@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used)] // fixture helpers fail fast, like the other CLI suites
 use std::{fs, process::Command};
 use tempfile::TempDir;
 
