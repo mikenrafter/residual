@@ -2345,6 +2345,9 @@ fn rename_reattaches_by_content_or_explicitly() {
     let dir = git_fixture();
     add_pinned(&dir);
     ok(&dir, &["generate", "hook"]);
+    // Distinct retained work identifies the experiment; the shared source base cannot.
+    git(&dir, &["checkout", "-q", "throwaway"]);
+    assert!(hooked_commit(&dir).status.success());
     let before = fs::read(dir.path().join("residual/probes.csv")).unwrap();
     git(&dir, &["branch", "-m", "throwaway", "probe/renamed"]);
     git(&dir, &["checkout", "-q", "probe/renamed"]);

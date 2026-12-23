@@ -116,11 +116,11 @@ pub struct ProbeArgs {
 pub enum ProbeOp {
     #[command(hide = true)]
     BranchCheck,
-    /// Reattach retained evidence to a renamed branch.
+    /// Rename a probe branch atomically, or reattach evidence to an existing branch.
     Rename {
         /// Evidence shortname whose retained commit is being reattached.
         shortname: String,
-        /// New branch ref; protected refs or unrelated tips require --force.
+        /// Destination branch name (created by moving the current probe branch if absent).
         new_ref: String,
         /// Acknowledge discarding retained work or selecting a protected branch.
         #[arg(long)]
@@ -1083,15 +1083,25 @@ pub fn run(cfg: &crate::config::Config, op: ProbeOp) -> Result<()> {
                 "encounters have no probe branch"
             );
             let repo = p.git.repo.as_ref().context("probe has no repository")?;
-            let branch = git_output(repo, &["rev-parse", "--symbolic-full-name", &new_ref])?;
+            let branch = if new_ref.starts_with("refs/heads/") {
+                new_ref.clone()
+            } else {
+                format!("refs/heads/{new_ref}")
+            };
             anyhow::ensure!(
-                branch.starts_with("refs/heads/"),
-                "new-ref must name a branch"
+                git_output(repo, &["check-ref-format", &branch]).is_ok(),
+                "invalid destination branch {new_ref}; use a valid branch name"
             );
-            let tip = git_output(
+            let existing = git_output(
                 repo,
                 &["rev-parse", "--verify", &format!("{branch}^{{commit}}")],
-            )?;
+            )
+            .ok();
+            let moving = existing.is_none();
+            let old_branch = p.git.branch.as_ref();
+            let tip = existing.or_else(|| old_branch.and_then(|old| {
+                git_output(repo, &["rev-parse", "--verify", &format!("{old}^{{commit}}")]).ok()
+            })).with_context(|| format!("destination {new_ref} and the former probe branch are unavailable; create the branch at the retained commit, then run residual probe rename {shortname} {new_ref}"))?;
             let retained = super::probe_git::retained_commit(repo, &p.shortname);
             let protected =
                 super::probe_git::protected_ref(repo, p.git.system_ref.as_deref(), &branch);
@@ -1118,6 +1128,15 @@ pub fn run(cfg: &crate::config::Config, op: ProbeOp) -> Result<()> {
                     "Reattaching to protected ref {branch}; commit verification remains enabled"
                 );
             }
+            if moving {
+                move_probe_branch(
+                    repo,
+                    old_branch.context("probe has no current branch")?,
+                    &branch,
+                    &tip,
+                )?;
+            }
+            println!("Reattached probe {shortname} to {branch}");
             p.git_ref = branch.clone();
             p.git.branch = Some(branch);
             p.git.commit = None;
@@ -1409,6 +1428,55 @@ pub fn suggest(dir: &Path, system: Option<&str>, max: usize, config_path: &Path)
     ranked.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2)));
     for (score, stressor, system, reason) in ranked.into_iter().take(max) {
         println!("{}\t{}\tscore={}\t{}", stressor, system, score, reason);
+    }
+    Ok(())
+}
+
+/// Use one paired transaction so the protection hook can distinguish this rename
+/// from deletion. Preserve every worktree's symbolic HEAD that named the old ref.
+fn move_probe_branch(repo: &Path, old: &str, new: &str, tip: &str) -> Result<()> {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    let worktrees = git_output(repo, &["worktree", "list", "--porcelain", "-z"])?;
+    let mut path = None;
+    let mut heads = Vec::new();
+    for field in worktrees.split('\0') {
+        if let Some(value) = field.strip_prefix("worktree ") {
+            path = Some(value);
+        }
+        if field.strip_prefix("branch ") == Some(old) {
+            if let Some(path) = path {
+                heads.push(path);
+            }
+        }
+    }
+    let mut child = Command::new("git")
+        .env("RESIDUAL_PROBE_RENAME", format!("{old}\n{new}\n{tip}"))
+        .args(["update-ref", "--stdin"])
+        .current_dir(repo)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    write!(
+        child
+            .stdin
+            .take()
+            .context("Git transaction stdin unavailable")?,
+        "start\ncreate {new} {tip}\ndelete {old} {tip}\nprepare\ncommit\n"
+    )?;
+    let output = child.wait_with_output()?;
+    anyhow::ensure!(
+        output.status.success(),
+        "probe rename transaction refused: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    for path in heads {
+        git_output(Path::new(path), &["symbolic-ref", "HEAD", new]).with_context(|| {
+            format!(
+                "branch moved to {new}; restore HEAD in {path} with git symbolic-ref HEAD {new}"
+            )
+        })?;
     }
     Ok(())
 }

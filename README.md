@@ -472,9 +472,24 @@ with schema or paths but no head warn that provenance was not checked. Unowned
 files remain visible beside the ownership measurement. Encounter imports check
 head against the resolved end of `--work-ref`.
 
-A branch deletion or rename keeps its probe commit pinned. The hook reconnects
-a live detached probe only when a newly created branch under the configured
-probe prefix advances from its uniquely retained commit. Existing branches,
+A branch deletion or rename keeps its probe commit pinned. With the default
+block policy, rename a branch in one step:
+
+```sh
+residual probe rename wake-blind probe/wake-renamed
+```
+
+If the destination is absent, this atomically moves the current probe branch
+and preserves checked-out HEADs. If the destination exists, it reattaches the
+evidence. Git's ordinary `branch -m` emits a delete-only transaction, so the
+hook cannot distinguish that operation from deletion and blocks it. An explicit
+manual alternative is `git -c residual.probes.blockDelete=false branch -m OLD NEW`
+followed by `residual probe rename PROBE NEW`.
+
+The hook reconnects a live detached probe when its original name is recreated
+at the pin, or when a newly created branch under the configured probe prefix
+advances from uniquely retained probe work distinct from the source-system base.
+A shared initial commit alone requires explicit reattachment. Existing branches,
 system refs, and default branches cannot acquire a detached probe identity.
 Every automatic reattachment is announced. Expired and pruned probes neither
 follow branch updates nor exempt commits from verification. When several live
