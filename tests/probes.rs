@@ -1,0 +1,154 @@
+use std::{fs, process::Command};
+use tempfile::TempDir;
+
+fn run(dir: &TempDir, args: &[&str]) -> std::process::Output {
+    Command::new(env!("CARGO_BIN_EXE_residual")).args(args).current_dir(dir.path()).output().unwrap()
+}
+fn ok(dir: &TempDir, args: &[&str]) -> String {
+    let out = run(dir, args);
+    assert!(out.status.success(), "{args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    String::from_utf8(out.stdout).unwrap()
+}
+fn fixture() -> TempDir {
+    let dir = TempDir::new().unwrap();
+    ok(&dir, &["init"]);
+    ok(&dir, &["add", "attractor", "--name", "change", "--description", "change", "--positive-state", "ok", "--negative-state", "bad"]);
+    ok(&dir, &["add", "stressor", "--shortname", "shift", "--description", "change", "--attractor-shortname", "change", "--naive-change", "adapt"]);
+    for name in ["api", "db", "cache"] {
+        ok(&dir, &["add", "component", "--name", name, "--description", name, "--status", "actual", "--architecture-set", "pilot"]);
+    }
+    for name in ["api", "db"] {
+        ok(&dir, &["add", "residue", "--shortname", "shift", "--component-shortname", name]);
+    }
+    dir
+}
+fn add(dir: &TempDir, name: &str, system: &str) {
+    ok(dir, &["add", "probe", "--shortname", name, "--stressor", "shift", "--system", system, "--git-ref", "throwaway/shift", "--break-condition", "request fails"]);
+}
+fn rows(dir: &TempDir) -> Vec<serde_json::Value> {
+    serde_json::from_str(&ok(dir, &["list", "probes", "--json"])).unwrap()
+}
+
+// why: predictions must remain historical even after the matrix learns hidden coupling.
+// catches: recompute predicted components from the current matrix on every list.
+#[test]
+fn snapshot_mapping_and_resolution() {
+    let dir = fixture();
+    add(&dir, "first", "pilot");
+    ok(&dir, &["update", "probe", "--shortname", "first", "--touched-component", "api", "--touched-component", "cache", "--verdict", "breaks"]);
+    let row = &rows(&dir)[0];
+    assert_eq!(row["predicted"], serde_json::json!(["api", "db"]));
+    assert_eq!(row["mapping"], serde_json::json!({"hits":["api"], "misses":["cache"], "over_coupling":["db"]}));
+    let warnings = ok(&dir, &["verify", "all"]);
+    assert!(warnings.contains("probe first") && warnings.contains("component cache") && warnings.contains("stressor shift"), "{warnings}");
+    ok(&dir, &["add", "residue", "--shortname", "shift", "--component-shortname", "cache"]);
+    assert_eq!(rows(&dir)[0]["mapping"], row["mapping"]);
+    let warnings = ok(&dir, &["verify", "all"]);
+    assert!(!warnings.contains("unresolved mapping miss"), "{warnings}");
+}
+
+// why: a reported survival cannot silently stand in for an unmeasured mapping.
+// catches: missing touched components default to an observed empty set; absent costs become zero.
+#[test]
+fn lifecycle_filters_and_unknown_measurements() {
+    let dir = fixture();
+    add(&dir, "first", "pilot");
+    add(&dir, "second", "design:split");
+    assert_eq!(rows(&dir)[0]["mapping"], serde_json::Value::Null);
+    assert_eq!(rows(&dir)[0]["cost"]["files_changed"], serde_json::Value::Null);
+    ok(&dir, &["update", "probe", "--shortname", "second", "--notes", "measured", "--files-changed", "0", "--touched-component", "db", "--verdict", "survives"]);
+    let filtered: Vec<serde_json::Value> = serde_json::from_str(&ok(&dir, &["list", "probes", "--stressor", "shift", "--system", "design:split", "--json"])).unwrap();
+    assert_eq!(filtered.len(), 1);
+    assert_eq!(filtered[0]["cost"]["files_changed"], 0);
+    ok(&dir, &["remove", "probe", "--shortname", "first"]);
+    assert_eq!(rows(&dir).len(), 1);
+    assert_eq!(rows(&dir)[0]["shortname"], "second");
+}
+
+// why: a bad report must leave prior measurements intact and preserve explicit zero.
+// catches: accept unknown-only reports or write some fields before validating the rest.
+#[test]
+fn import_costs_atomically() {
+    let dir = fixture();
+    add(&dir, "first", "pilot");
+    let report = dir.path().join("cost.json");
+    fs::write(&report, r#"{"files_changed":7,"modules_touched":3,"signatures_changed":2,"owners_crossed":1,"tests_broken":0}"#).unwrap();
+    ok(&dir, &["probe", "import", report.to_str().unwrap(), "--shortname", "first"]);
+    assert_eq!(rows(&dir)[0]["cost"], serde_json::json!({"files_changed":7,"modules_touched":3,"signatures_changed":2,"owners_crossed":1,"tests_broken":0}));
+    let before = fs::read(dir.path().join("residual/probes.csv")).unwrap();
+    for invalid in [r#"{"files_changed":9,"tests_broken":-1}"#, r#"{"filez_changed":8}"#, r#"{"files_changed":1.5}"#, r#"{"files_changed":"8"}"#] {
+        fs::write(&report, invalid).unwrap();
+        assert!(!run(&dir, &["probe", "import", report.to_str().unwrap(), "--shortname", "first"]).status.success());
+        assert_eq!(fs::read(dir.path().join("residual/probes.csv")).unwrap(), before);
+    }
+}
+
+// why: overlapping path mappings represent shared coupling; unmatched paths must be visible.
+// catches: first matching component wins or unmatched paths disappear.
+#[test]
+fn paths_map_to_all_components() {
+    let dir = fixture();
+    ok(&dir, &["probe", "map", "--component", "api", "--glob", "src/**/*.rs"]);
+    ok(&dir, &["probe", "map", "--component", "cache", "--glob", "src/cache/**"]);
+    add(&dir, "first", "pilot");
+    ok(&dir, &["update", "probe", "--shortname", "first", "--touched-path", "src/cache/entry.rs", "--touched-path", "new/unknown.rs"]);
+    assert_eq!(rows(&dir)[0]["touched"], serde_json::json!(["api", "cache"]));
+    assert_eq!(rows(&dir)[0]["unmapped_paths"], serde_json::json!(["new/unknown.rs"]));
+    assert!(ok(&dir, &["verify", "all"]).contains("new/unknown.rs"));
+}
+
+// why: comparison is one row per run/system, with mapping evidence ahead of independent cost.
+// catches: compare collapses systems or swaps hits and misses.
+#[test]
+fn compare_mapping_and_cost_golden() {
+    let dir = fixture();
+    add(&dir, "first", "pilot");
+    add(&dir, "second", "design:split");
+    ok(&dir, &["update", "probe", "--shortname", "first", "--touched-component", "cache", "--files-changed", "7"]);
+    ok(&dir, &["update", "probe", "--shortname", "second", "--touched-component", "api", "--files-changed", "2"]);
+    assert_eq!(ok(&dir, &["probe", "compare", "shift"]), "system\tprobe\thits\tmisses\tover-coupling\tunmapped-paths\tfiles_changed\tmodules_touched\tsignatures_changed\towners_crossed\ttests_broken\tverdict\ndesign:split\tsecond\tapi\t-\tdb\t-\t2\t?\t?\t?\t?\tpending\npilot\tfirst\t-\tcache\tapi,db\t-\t7\t?\t?\t?\t?\tpending\n");
+}
+
+// why: invalid references or a post-verdict condition rewrite would corrupt the evidence.
+// catches: resolve purposes as stressors, accept unknown components, or rewrite a completed experiment.
+#[test]
+fn rejects_invalid_records_without_writes() {
+    let dir = fixture();
+    add(&dir, "first", "pilot");
+    let before = fs::read(dir.path().join("residual/probes.csv")).unwrap();
+    for args in [vec!["update", "probe", "--shortname", "first", "--touched-component", "unknown"], vec!["add", "probe", "--shortname", "bad", "--stressor", "unknown", "--system", "pilot", "--break-condition", "fail"], vec!["update", "probe", "--shortname", "first", "--verdict", "wrong"]] {
+        assert!(!run(&dir, &args).status.success());
+        assert_eq!(fs::read(dir.path().join("residual/probes.csv")).unwrap(), before);
+    }
+    ok(&dir, &["update", "probe", "--shortname", "first", "--verdict", "inconclusive"]);
+    assert!(!run(&dir, &["update", "probe", "--shortname", "first", "--break-condition", "new rule"]).status.success());
+}
+
+// why: legacy/incomplete evidence warns without turning the independent walk into a probe gate.
+// catches: survive-without-probe gate or missing warnings for a condition/ref.
+#[test]
+fn verify_incomplete_evidence_is_nonfatal() {
+    let dir = fixture();
+    let before = ok(&dir, &["verify", "all"]);
+    assert!(!before.contains("probe"), "{before}");
+    ok(&dir, &["add", "probe", "--shortname", "legacy", "--stressor", "shift", "--system", "pilot", "--break-condition", "", "--verdict", "survives"]);
+    let warnings = ok(&dir, &["verify", "all"]);
+    assert!(warnings.contains("empty break condition") && warnings.contains("no git ref"), "{warnings}");
+}
+
+// why: designed runs need an upfront note; blind and designed runs stay distinct for one system.
+// catches: accept designed evidence without a note, overwrite a paired run, or invent legibility.
+#[test]
+fn designed_and_blind_runs_keep_separate_evidence() {
+    let dir = fixture();
+    add(&dir, "blind", "pilot");
+    assert!(!run(&dir, &["add", "probe", "--shortname", "designed", "--stressor", "shift", "--system", "pilot", "--approach", "designed", "--break-condition", "fail"]).status.success());
+    ok(&dir, &["add", "probe", "--shortname", "designed", "--stressor", "shift", "--system", "pilot", "--approach", "designed", "--design-note", "notes/plan.md", "--break-condition", "fail"]);
+    assert_eq!(rows(&dir)[0]["approach"], "blind");
+    assert_eq!(rows(&dir)[1]["approach"], "designed");
+    assert_eq!(rows(&dir)[1]["legibility"], serde_json::Value::Null);
+    ok(&dir, &["update", "probe", "--shortname", "designed", "--legibility", "clear ownership", "--legibility-score", "4"]);
+    assert_eq!(rows(&dir)[1]["legibility_score"], 4);
+    assert!(!run(&dir, &["update", "probe", "--shortname", "designed", "--legibility-score", "6"]).status.success());
+    assert!(!run(&dir, &["update", "probe", "--shortname", "blind", "--legibility", "clear"]).status.success());
+}
