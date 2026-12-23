@@ -10,8 +10,11 @@
 use anyhow::{Context, Result};
 
 pub fn install() -> Result<()> {
+    install_with_policy(true)
+}
+pub fn install_with_policy(block_default: bool) -> Result<()> {
     let git_hooks_dir = find_git_hooks_dir()?;
-    crate::storage::probe_git::install_hook(&git_hooks_dir)?;
+    crate::storage::probe_git::install_hook(&git_hooks_dir, block_default)?;
 
     let pre_commit_body = r#"# residual pre-commit hook — validates residual/ data before commit
 #

@@ -1,11 +1,16 @@
 // @component: cli
 use anyhow::{Context, Result};
-use clap::{Parser, Subcommand};
+use clap::{Parser, Subcommand, ValueEnum};
 
 pub mod help;
 
 #[derive(Parser)]
-#[command(name = "residual", about = "NKP Residuality architecture CLI", version)]
+#[command(
+    name = "residual",
+    about = "NKP Residuality architecture CLI",
+    version,
+    next_display_order = 100
+)]
 pub struct Cli {
     #[command(subcommand)]
     pub command: Command,
@@ -27,7 +32,7 @@ pub enum Command {
     ///
     /// Process: idempotent bootstrap — create residual/ CSVs and v4 config
     /// without overwriting existing data. Add attractors before forces.
-    #[command(display_order = 0)]
+    #[command(display_order = 1)]
     Init {
         /// Overwrite session snapshot when residual files drifted outside this tool.
         #[arg(long)]
@@ -916,7 +921,17 @@ pub enum TagOp {
 pub enum GenerateArtifact {
     Completions,
     Man,
-    Hook,
+    Hook {
+        /// Default protection for confirmed live-probe deletions; explicit Git config wins.
+        #[arg(long, value_enum, default_value = "block")]
+        probe_delete_policy: ProbeDeletePolicy,
+    },
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+pub enum ProbeDeletePolicy {
+    Block,
+    Warn,
 }
 
 pub fn run() -> Result<()> {
@@ -1008,7 +1023,14 @@ pub fn run() -> Result<()> {
         Command::Generate { artifact } => match artifact {
             GenerateArtifact::Completions => crate::cli::help::generate_completions(),
             GenerateArtifact::Man => crate::cli::help::generate_man(),
-            GenerateArtifact::Hook => crate::verification::git_hook::install(),
+            GenerateArtifact::Hook {
+                probe_delete_policy,
+            } => match probe_delete_policy {
+                ProbeDeletePolicy::Block => crate::verification::git_hook::install(),
+                ProbeDeletePolicy::Warn => {
+                    crate::verification::git_hook::install_with_policy(false)
+                }
+            },
         },
         Command::Migrate { force, sidecar, op } => {
             if let Some(MigrateOp::Provenance { history_scanned }) = op {

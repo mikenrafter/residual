@@ -117,7 +117,15 @@ pub enum ProbeOp {
     #[command(hide = true)]
     BranchCheck,
     /// Reattach retained evidence to a renamed branch.
-    Rename { shortname: String, new_ref: String },
+    Rename {
+        /// Evidence shortname whose retained commit is being reattached.
+        shortname: String,
+        /// New branch ref; protected refs or unrelated tips require --force.
+        new_ref: String,
+        /// Acknowledge discarding retained work or selecting a protected branch.
+        #[arg(long)]
+        force: bool,
+    },
     /// Suggest specific experiments from missing or aging evidence and mapping misses.
     Suggest {
         #[arg(long, default_value_t = 2)]
@@ -254,7 +262,8 @@ pub fn load(dir: &Path) -> Result<Vec<Probe>> {
         .deserialize::<ProbeRow>()
         .map(|row| {
             let row = row?;
-            let probe: Probe = serde_json::from_str(&row.evidence)?;
+            let mut probe: Probe = serde_json::from_str(&row.evidence)?;
+            super::probe_git::overlay_ref(&mut probe);
             anyhow::ensure!(
                 probe.shortname == row.shortname,
                 "probe row key disagrees with evidence"
@@ -1047,7 +1056,8 @@ pub fn run(cfg: &crate::config::Config, op: ProbeOp) -> Result<()> {
         ProbeOp::Expire { force, .. }
         | ProbeOp::Prune { force, .. }
         | ProbeOp::Import { force, .. }
-        | ProbeOp::Map { force, .. } => *force,
+        | ProbeOp::Map { force, .. }
+        | ProbeOp::Rename { force, .. } => *force,
         _ => false,
     };
     super::write_authorization::require(cfg)?;
@@ -1058,7 +1068,11 @@ pub fn run(cfg: &crate::config::Config, op: ProbeOp) -> Result<()> {
             shortname, reason, ..
         } => expire(&dir, &shortname, &reason)?,
         ProbeOp::Prune { apply, force } => prune(&dir, apply, force)?,
-        ProbeOp::Rename { shortname, new_ref } => {
+        ProbeOp::Rename {
+            shortname,
+            new_ref,
+            force,
+        } => {
             let mut records = load(&dir)?;
             let p = records
                 .iter_mut()
@@ -1074,6 +1088,36 @@ pub fn run(cfg: &crate::config::Config, op: ProbeOp) -> Result<()> {
                 branch.starts_with("refs/heads/"),
                 "new-ref must name a branch"
             );
+            let tip = git_output(
+                repo,
+                &["rev-parse", "--verify", &format!("{branch}^{{commit}}")],
+            )?;
+            let retained = super::probe_git::retained_commit(repo, &p.shortname);
+            let protected =
+                super::probe_git::protected_ref(repo, p.git.system_ref.as_deref(), &branch);
+            let discards = retained
+                .as_ref()
+                .is_some_and(|old| !super::probe_git::descends_from(repo, old, &tip));
+            anyhow::ensure!(force || (!protected && !discards),"ref {branch} is protected or would discard retained work; use --force to acknowledge the consequence");
+            if force && discards {
+                println!(
+                    "Replacing retained commit {} with {tip}; retained work may become unreachable",
+                    retained.as_deref().unwrap_or("unknown")
+                );
+                git_output(
+                    repo,
+                    &[
+                        "update-ref",
+                        &format!("refs/residual/probes/{}", p.shortname),
+                        &tip,
+                    ],
+                )?;
+            }
+            if force && protected {
+                println!(
+                    "Reattaching to protected ref {branch}; commit verification remains enabled"
+                );
+            }
             p.git_ref = branch.clone();
             p.git.branch = Some(branch);
             p.git.commit = None;
