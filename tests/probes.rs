@@ -283,3 +283,25 @@ fn models_and_age_policy_are_explicit() {
     assert!(ok(&dir, &["verify", "all"]).contains("max age 0 days"));
 }
 
+// why: walk suggestions must follow visible evidence gaps, not arbitrary record order.
+// catches: encountered stressors suggested again or stale evidence ranked ahead of no evidence.
+#[test]
+fn suggestions_rank_unprobed_expired_stale_and_skip_encounters() {
+    let dir = fixture();
+    for name in ["unprobed", "expired", "encountered"] {
+        ok(&dir, &["add", "stressor", "--shortname", name, "--description", name, "--attractor-shortname", "change", "--naive-change", "adapt"]);
+    }
+    ok(&dir, &["add", "probe", "--shortname", "old", "--stressor", "shift", "--system", "pilot", "--break-condition", "fail", "--max-age-days", "0"]);
+    ok(&dir, &["add", "probe", "--shortname", "gone", "--stressor", "expired", "--system", "pilot", "--break-condition", "fail"]);
+    ok(&dir, &["probe", "expire", "gone", "--reason", "obsolete design"]);
+    ok(&dir, &["add", "evidence", "--shortname", "real", "--stressor", "encountered", "--system", "pilot", "--kind", "encounter", "--work-ref", "PR#2", "--development-style", "build-loop"]);
+    let suggestions = ok(&dir, &["probe", "suggest", "--system", "pilot", "--max", "3"]);
+    let lines: Vec<_> = suggestions.lines().collect();
+    assert!(lines[0].starts_with("unprobed\tpilot\t"), "{suggestions}");
+    assert!(lines[1].starts_with("expired\tpilot\t"), "{suggestions}");
+    assert!(lines[2].starts_with("shift\tpilot\t"), "{suggestions}");
+    assert!(!suggestions.contains("encountered"));
+    assert!(suggestions.contains("obsolete design") && suggestions.contains("aged"));
+    let walk = ok(&dir, &["walk", "record", "--kind", "stressor", "--completed"]);
+    assert!(walk.contains("Recorded stressor-walk completion") && walk.contains("unprobed"), "{walk}");
+}

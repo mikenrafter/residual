@@ -55,6 +55,8 @@ pub struct ProbeArgs {
 }
 #[derive(Subcommand)]
 pub enum ProbeOp {
+    /// Suggest specific experiments from missing or aging evidence and mapping misses.
+    Suggest { #[arg(long, default_value_t = 2)] max: usize, #[arg(long)] system: Option<String> },
     /// Mark a probe expired; retain its commit until explicit pruning.
     Expire { shortname: String, #[arg(long)] reason: String, #[arg(long)] force: bool },
     /// Preview expired probes for removal; --apply removes records and retained refs.
@@ -314,6 +316,7 @@ pub fn warnings(dir: &Path) -> Result<Vec<String>> {
     Ok(warnings)
 }
 pub fn run(cfg: &crate::config::Config, op: ProbeOp) -> Result<()> {
+    if let ProbeOp::Suggest { max, system } = op { return suggest(&super::metadata_dir(cfg)?, system.as_deref(), max) }
     if let ProbeOp::Prune { apply: false, .. } = op { return prune(&super::metadata_dir(cfg)?, false) }
 
     if let ProbeOp::Compare { stressor } = op { return list(&super::metadata_dir(cfg)?, Some(&stressor), None, false) }
@@ -324,6 +327,7 @@ pub fn run(cfg: &crate::config::Config, op: ProbeOp) -> Result<()> {
     match op {
         ProbeOp::Expire { shortname, reason, .. } => expire(&dir, &shortname, &reason)?,
         ProbeOp::Prune { apply, .. } => prune(&dir, apply)?,
+        ProbeOp::Suggest { .. } => bail!("suggestions are read-only"),
         ProbeOp::Guard { .. } => bail!("guard is dispatched before metadata loading"),
         ProbeOp::Import { json, shortname, .. } => import(&dir, &shortname, &json)?,
         ProbeOp::Map { component, glob, .. } => map(&dir, component, glob)?,
@@ -387,5 +391,37 @@ fn prune(dir: &Path, apply: bool) -> Result<()> {
         } else { keep.push(p); }
     }
     if apply { write(dir, &keep)?; }
+    Ok(())
+}
+
+pub fn suggest(dir: &Path, system: Option<&str>, max: usize) -> Result<()> {
+    let all = load(dir)?;
+    let mut systems: BTreeSet<String> = all.iter().map(|p| p.system.clone()).collect();
+    if let Some(system) = system { systems = BTreeSet::from([system.to_owned()]); }
+    if systems.is_empty() { systems.insert("pilot".into()); }
+    let mut ranked = Vec::new();
+    for stressor in stressors::load(dir)? {
+        let predicted = prediction(dir, &stressor.id)?;
+        for system in &systems {
+            let runs: Vec<_> = all.iter().filter(|p| p.stressor_id == stressor.id && p.system == *system && !p.superseded).collect();
+            let misses = runs.iter().filter_map(|p| p.touched.as_ref()).flatten().filter(|c| !predicted.contains(*c)).cloned().collect::<BTreeSet<_>>().len();
+            if runs.iter().any(|p| p.approach == Approach::Encounter) && misses == 0 { continue }
+            let mut inputs = Vec::new();
+            let base = if runs.is_empty() { inputs.push("no evidence".to_owned()); 100 } else {
+                let fresh: Vec<_> = runs.iter().map(|p| super::probe_git::freshness(p)).collect();
+                if fresh.iter().all(|f| f.state == "expired") { inputs.push("all evidence expired".into()); 90 }
+                else if fresh.iter().all(|f| matches!(f.state, "stale" | "expired" | "unknown")) { inputs.push("evidence stale".into()); 80 }
+                else if runs.iter().any(|p| p.git.expires.as_ref().and_then(|v| chrono::NaiveDate::parse_from_str(v, "%Y-%m-%d").ok()).is_some_and(|d| (d - chrono::Local::now().date_naive()).num_days() <= 7)) { inputs.push("expiry within 7 days".into()); 70 }
+                else { 0 }
+            };
+            for p in &runs { for r in super::probe_git::freshness(p).reasons { inputs.push(format!("{} {}: {}", p.shortname, r.kind, r.reason)); } }
+            if base == 0 && misses == 0 { continue }
+            let score = base + misses * 20 + predicted.len();
+            inputs.push(format!("base={base}; unresolved-misses={misses} x20; components={}; attractor={}", predicted.len(), stressor.attractor_id));
+            ranked.push((score, stressor.shortname.clone(), system.clone(), inputs.join("; ")));
+        }
+    }
+    ranked.sort_by(|a,b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2)));
+    for (score, stressor, system, reason) in ranked.into_iter().take(max) { println!("{}\t{}\tscore={}\t{}", stressor, system, score, reason); }
     Ok(())
 }

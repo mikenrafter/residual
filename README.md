@@ -449,3 +449,13 @@ the common Git directory. Set `git config residual.probes.blockDelete true` to
 block deletion instead. The hook reads one small index file, without loading the
 ledger. It guards branches in the probe repository; run `generate hook` there
 when the experiment lives outside the ledger's repository.
+
+`residual probe suggest --system pilot --max 2` names specific stressors to try
+next. Each row prints its ranking inputs: missing evidence, expired or stale
+runs, expiry within seven days, unresolved mapping misses, component count, and
+attractor. Base scores are 100 for no evidence, 90 for all expired, 80 for all
+stale or unavailable, and 70 for approaching expiry. Each unresolved component
+adds 20 and each predicted component adds 1; ties sort by stressor and system.
+An active encounter satisfies the stressor unless it leaves unresolved misses.
+Completed purpose and stressor walks print up to two suggestions without blocking
+the walk record. A new ledger defaults suggestions to the `pilot` system.
