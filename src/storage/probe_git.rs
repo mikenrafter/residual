@@ -11,6 +11,9 @@ use std::{
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct GitEvidence {
+    /// Repository-level ledger identity travels with evidence across linked worktrees.
+    #[serde(default)]
+    pub ledger_id: Option<String>,
     #[serde(default)]
     pub created: Option<String>,
     #[serde(default)]
@@ -44,6 +47,19 @@ fn common(repo: &Path) -> Result<PathBuf> {
         repo,
         &["rev-parse", "--path-format=absolute", "--git-common-dir"],
     )?))
+}
+fn ledger_identity(dir: &Path) -> Result<String> {
+    let dir = dir.canonicalize()?;
+    if dir.ends_with("residual-sidecar-checkout") {
+        return Ok("sidecar".into());
+    }
+    let root = probes::git_output(&dir, &["rev-parse", "--show-toplevel"])?;
+    Ok(format!("inline:{}", dir.strip_prefix(root)?.display()))
+}
+fn owns_entry(entry: &IndexEntry, source: &str) -> bool {
+    entry.source == source
+        // Migrate indexes generated before repository-level identities existed.
+        || ledger_identity(Path::new(&entry.source)).is_ok_and(|id| id == source)
 }
 pub fn prepare(
     dir: &Path,
@@ -83,6 +99,12 @@ pub fn prepare(
     let Some(repo) = &p.git.repo else {
         return Ok(());
     };
+    let repo = common(repo)?;
+    p.git.repo = Some(repo.clone());
+    if p.git.ledger_id.is_none() {
+        p.git.ledger_id = Some(ledger_identity(dir)?);
+    }
+    let repo = &repo;
     probes::git_output(
         repo,
         &[
@@ -300,11 +322,11 @@ pub fn sync(dir: &Path, p: &Probe) -> Result<()> {
     };
     let _lock = IndexLock::acquire(repo)?;
     let mut entries = index_entries(repo)?;
-    let source = dir.canonicalize()?.to_string_lossy().into_owned();
+    let source = p.git.ledger_id.clone().map(Ok).unwrap_or_else(|| ledger_identity(dir))?;
     anyhow::ensure!(
         !entries
             .iter()
-            .any(|e| e.shortname == p.shortname && e.source != source),
+            .any(|e| e.shortname == p.shortname && !owns_entry(e, &source)),
         "probe shortname '{}' is already retained by another ledger in this repo",
         p.shortname
     );
@@ -318,7 +340,7 @@ pub fn sync(dir: &Path, p: &Probe) -> Result<()> {
             ],
         )?;
     }
-    entries.retain(|e| !(e.shortname == p.shortname && e.source == source));
+    entries.retain(|e| !(e.shortname == p.shortname && owns_entry(e, &source)));
     if let Some(branch) = &p.git.branch {
         entries.push(IndexEntry {
             shortname: p.shortname.clone(),
@@ -339,13 +361,13 @@ pub fn unpin(dir: &Path, p: &Probe) -> Result<()> {
     let Some(repo) = &p.git.repo else {
         return Ok(());
     };
-    let source = dir.canonicalize()?.to_string_lossy().into_owned();
+    let source = p.git.ledger_id.clone().map(Ok).unwrap_or_else(|| ledger_identity(dir))?;
     let _lock = IndexLock::acquire(repo)?;
     let mut entries = index_entries(repo)?;
     anyhow::ensure!(
         !entries
             .iter()
-            .any(|e| e.shortname == p.shortname && e.source != source),
+            .any(|e| e.shortname == p.shortname && !owns_entry(e, &source)),
         "probe pin belongs to another ledger"
     );
     probes::git_output(
@@ -356,7 +378,7 @@ pub fn unpin(dir: &Path, p: &Probe) -> Result<()> {
             &format!("refs/residual/probes/{}", p.shortname),
         ],
     )?;
-    entries.retain(|e| !(e.shortname == p.shortname && e.source == source));
+    entries.retain(|e| !(e.shortname == p.shortname && owns_entry(e, &source)));
     write_index(repo, &entries)
 }
 pub fn guard(transaction_state: &str) -> Result<()> {
