@@ -254,6 +254,14 @@ pub fn probe_branch_prefix(config_path: &std::path::Path) -> Result<String> {
     }
 }
 
+pub fn probe_system_ref(config_path: &std::path::Path) -> Result<Option<String>> {
+    if !config_path.exists() { return Ok(None); }
+    let policy: toml::Value = toml::from_str(&std::fs::read_to_string(config_path)?)?;
+    policy.get("probes").and_then(|v| v.get("system_ref"))
+        .map(|v| v.as_str().context("probes.system_ref must be a string").map(str::to_owned))
+        .transpose()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

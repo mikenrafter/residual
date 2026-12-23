@@ -927,6 +927,7 @@ fn pins_expiry_and_prune() {
 #[test]
 fn component_paths_control_staleness() {
     let dir = git_fixture();
+    ok(&dir, &["probe", "map", "--component", "db", "--glob", "db.rs"]);
     add_pinned(&dir);
     fs::write(dir.path().join("unrelated.txt"), "unrelated\n").unwrap();
     git(&dir, &["add", "unrelated.txt"]);

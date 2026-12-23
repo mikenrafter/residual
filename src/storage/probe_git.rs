@@ -4,7 +4,7 @@ use anyhow::{Context, Result};
 use chrono::{Local, NaiveDate};
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     io::Read,
     path::{Path, PathBuf},
 };
@@ -28,6 +28,8 @@ pub struct GitEvidence {
     pub expires: Option<String>,
     #[serde(default)]
     pub component_globs: BTreeSet<String>,
+    #[serde(default)]
+    pub component_tracking: BTreeMap<String, BTreeSet<String>>,
 }
 #[derive(Serialize, Deserialize)]
 struct IndexEntry {
@@ -60,6 +62,29 @@ fn owns_entry(entry: &IndexEntry, source: &str) -> bool {
     entry.source == source
         // Migrate indexes generated before repository-level identities existed.
         || ledger_identity(Path::new(&entry.source)).is_ok_and(|id| id == source)
+}
+fn source_ref(repo: &Path, p: &Probe, configured: Option<String>) -> Result<String> {
+    if let Some(reference) = configured {
+        return Ok(reference);
+    }
+    let head = probes::git_output(repo, &["symbolic-ref", "--quiet", "HEAD"]).ok();
+    if head.is_some() && head != p.git.branch {
+        return Ok(head.unwrap_or_default());
+    }
+    let mut candidates: Vec<_> = probes::git_output(repo,
+        &["for-each-ref", "--format=%(refname)", "refs/heads/"])?
+        .lines().map(str::to_owned).filter(|r| Some(r) != p.git.branch.as_ref()).collect();
+    candidates.sort_by_key(|r| (match r.as_str() {
+        "refs/heads/main" => 0, "refs/heads/master" => 1, _ => 2,
+    }, r.clone()));
+    let base = p.git.commit.as_deref().context("probe has no base commit")?;
+    for candidate in candidates {
+        if probes::git_output(repo, &["merge-base", base, &candidate]).is_ok() {
+            return Ok(candidate);
+        }
+    }
+    // A repository with no other branch can only track the recorded immutable base.
+    Ok(base.to_owned())
 }
 pub fn prepare(
     dir: &Path,
@@ -99,8 +124,8 @@ pub fn prepare(
     let Some(repo) = &p.git.repo else {
         return Ok(());
     };
-    let repo = common(repo)?;
-    p.git.repo = Some(repo.clone());
+    let repo = repo.clone();
+    p.git.repo = Some(common(&repo)?);
     if p.git.ledger_id.is_none() {
         p.git.ledger_id = Some(ledger_identity(dir)?);
     }
@@ -127,14 +152,17 @@ pub fn prepare(
     if let Some(reference) = system_ref {
         p.git.system_ref = Some(reference);
     }
-    if p.git.system_ref.is_none() {
-        p.git.system_ref = Some("HEAD".into());
+    if p.git.system_ref.is_none() || p.git.system_ref.as_deref() == Some("HEAD") {
+        p.git.system_ref = Some(source_ref(repo, p,
+            super::config::probe_system_ref(config_path.unwrap_or(&dir.join("config.toml")))?)?);
     }
     if p.git.system_base.is_none() {
         if let Some(reference) = &p.git.system_ref {
             let symbolic =
                 probes::git_output(repo, &["rev-parse", "--symbolic-full-name", reference])?;
             if symbolic.starts_with("refs/") {
+                anyhow::ensure!(Some(&symbolic) != p.git.branch.as_ref(),
+                    "--system-ref must name the source system, not the probe branch; set --system-ref REF");
                 p.git.system_ref = Some(symbolic);
             } else if reference == "HEAD" {
                 p.git.system_ref = Some(probes::git_output(repo, &["rev-parse", "HEAD"])?);
@@ -152,10 +180,12 @@ pub fn prepare(
         .iter()
         .chain(p.touched.iter().flatten())
         .collect();
-    for mapping in probes::path_mappings(dir)? {
-        if relevant.contains(&mapping.component) {
-            p.git.component_globs.insert(mapping.glob);
-        }
+    let mappings = probes::path_mappings(dir)?;
+    for component in relevant {
+        let globs = p.git.component_tracking.entry(component.clone()).or_insert_with(|| {
+            mappings.iter().filter(|m| m.component == *component).map(|m| m.glob.clone()).collect()
+        });
+        p.git.component_globs.extend(globs.iter().cloned());
     }
     Ok(())
 }
@@ -191,6 +221,17 @@ pub fn freshness(p: &Probe) -> Freshness {
         report.state = "historical";
         return report;
     }
+    if p.git.repo.is_some() {
+        let untracked: BTreeSet<_> = p.predicted.iter().chain(p.touched.iter().flatten())
+            .filter(|c| p.git.component_tracking.get(*c).is_none_or(BTreeSet::is_empty))
+            .cloned().collect();
+        if !untracked.is_empty() {
+            report.state = "not tracked";
+            report.reasons.push(Staleness { kind: "not tracked".into(),
+                reason: format!("components without path globs at record time: {}", untracked.into_iter().collect::<Vec<_>>().join(",")),
+                paths: vec![] });
+        }
+    }
     if expired(p.git.expires.as_deref()).unwrap_or(false) {
         report.state = "expired";
         report.reasons.push(Staleness {
@@ -208,7 +249,7 @@ pub fn freshness(p: &Probe) -> Freshness {
         if let Ok(created) = NaiveDate::parse_from_str(created, "%Y-%m-%d") {
             let age = (Local::now().date_naive() - created).num_days();
             if age >= i64::from(max_age) {
-                if report.state == "live" {
+                if matches!(report.state, "live" | "not tracked") {
                     report.state = "stale";
                 }
                 report.reasons.push(Staleness {
@@ -237,7 +278,7 @@ pub fn freshness(p: &Probe) -> Freshness {
                     .map(str::to_owned)
                     .collect();
                 if !paths.is_empty() {
-                    if report.state == "live" {
+                    if matches!(report.state, "live" | "not tracked") {
                         report.state = "stale";
                     }
                     report.reasons.push(Staleness {
@@ -252,13 +293,13 @@ pub fn freshness(p: &Probe) -> Freshness {
                     });
                 }
             }
-            Err(e) => {
-                if report.state == "live" {
+            Err(_) => {
+                if matches!(report.state, "live" | "not tracked") {
                     report.state = "unknown";
                 }
                 report.reasons.push(Staleness {
                     kind: "unavailable".into(),
-                    reason: e.to_string(),
+                    reason: format!("system ref {reference} or recorded base {base} is unavailable; restore the ref or record a new probe"),
                     paths: vec![],
                 });
             }
