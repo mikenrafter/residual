@@ -398,7 +398,7 @@ fn compare_mapping_and_cost_golden() {
             "2",
         ],
     );
-    assert_eq!(ok(&dir, &["probe", "compare", "shift"]), "system\tprobe\tapproach\thits\tmisses\tover-coupling\tunmapped-paths\tunmapped-modules\tfiles_changed\tmodules_touched\tsignatures_changed\towners_crossed\ttests_broken\tverdict\tstate\tfreshness-reasons\ndesign:split\tsecond\tblind\tapi\t-\tdb\t-\t-\t2\t?\t?\t?\t?\tpending\tlive\t\npilot\tfirst\tblind\t-\tcache\tapi,db\t-\t-\t7\t?\t?\t?\t?\tpending\tlive\t\n");
+    assert_eq!(ok(&dir, &["probe", "compare", "shift"]), "system\tevidence\tapproach\thits\tmisses\tover-coupling\tunmapped-paths\tunmapped-modules\tfiles_changed\tmodules_touched\tsignatures_changed\towners_crossed\ttests_broken\tverdict\tstate\tfreshness-reasons\ndesign:split\tsecond\tblind\tapi\t-\tdb\t-\t-\t2\t?\t?\t?\t?\tpending\tlive\t\npilot\tfirst\tblind\t-\tcache\tapi,db\t-\t-\t7\t?\t?\t?\t?\tpending\tlive\t\n");
 }
 
 // why: invalid references or a post-verdict condition rewrite would corrupt the evidence.
@@ -768,7 +768,7 @@ fn evidence_suggest_finds_unrecorded_commits() {
         ],
     );
     let oid = git(&dir, &["rev-parse", "HEAD"]);
-    let suggestions = ok(&dir, &["evidence", "suggest"]);
+    let suggestions = ok(&dir, &["evidence", "uncaptured"]);
     assert!(suggestions.contains(shortname_oid.trim()));
     assert!(suggestions.contains(oid.trim()), "{suggestions}");
     ok(
@@ -790,7 +790,7 @@ fn evidence_suggest_finds_unrecorded_commits() {
             "build-loop",
         ],
     );
-    let remaining = ok(&dir, &["evidence", "suggest"]);
+    let remaining = ok(&dir, &["evidence", "uncaptured"]);
     assert!(!remaining.contains(oid.trim()));
     assert!(remaining.contains(shortname_oid.trim()));
 }
@@ -1198,7 +1198,7 @@ fn suggestions_rank_unprobed_expired_stale_and_skip_encounters() {
         &["walk", "record", "--kind", "stressor", "--completed"],
     );
     assert!(
-        walk.contains("Recorded stressor-walk completion") && walk.contains("unprobed"),
+        walk.contains("Recorded stressor-walk completion") && walk.contains("Suggested probes:") && walk.contains("unprobed"),
         "{walk}"
     );
 }

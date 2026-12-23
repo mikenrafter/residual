@@ -24,12 +24,16 @@ pub enum Verdict {
 pub struct ProbeArgs {
     #[arg(skip)]
     pub config_path: Option<std::path::PathBuf>,
+    /// Model used for this run; required for blind and designed probes.
     #[arg(long)]
     pub model: Option<String>,
+    /// Model effort label used for this run; required for probes.
     #[arg(long)]
     pub effort: Option<String>,
+    /// Age limit in days; overrides the project default for this run.
     #[arg(long)]
     pub max_age_days: Option<u32>,
+    /// Reason historical evidence has been superseded.
     #[arg(long)]
     pub superseded_reason: Option<String>,
     /// Repo containing the experiment branch; defaults to the current git repo.
@@ -38,34 +42,43 @@ pub struct ProbeArgs {
     /// Ref of the system being tested, snapshotted as its base commit.
     #[arg(long)]
     pub system_ref: Option<String>,
-    /// Expiry date, inclusive, in local YYYY-MM-DD.
+    /// Expire at the start of this local date (YYYY-MM-DD).
     #[arg(long)]
     pub expires: Option<String>,
     /// Commit range or PR ref for real development evidence.
     #[arg(long)]
     pub work_ref: Option<String>,
+    /// Development workflow label for an encounter, such as build-loop structural.
     #[arg(long)]
     pub development_style: Option<String>,
+    /// Mark an encounter superseded; requires --superseded-reason.
     #[arg(long)]
     pub superseded: bool,
+    /// Unique evidence name within the ledger and probe repository.
     #[arg(long)]
     pub shortname: String,
+    /// Registered stressor shortname; required when adding evidence.
     #[arg(long)]
     pub stressor: Option<String>,
+    /// System label being measured, such as pilot or design:split.
     #[arg(long)]
     pub system: Option<String>,
     /// Throwaway branch or commit ref. Record the condition before running it.
     #[arg(long)]
     pub git_ref: Option<String>,
+    /// Condition that would break the system; record before running a probe.
     #[arg(long)]
     pub break_condition: Option<String>,
+    /// Evidence kind: blind probe, designed probe, or real-work encounter.
     #[arg(long, visible_alias = "kind", value_enum)]
     pub approach: Option<Approach>,
     /// Path or ref to the note written before a designed change.
     #[arg(long)]
     pub design_note: Option<String>,
+    /// Observed outcome; omitted means the result is pending.
     #[arg(long, value_enum)]
     pub verdict: Option<Verdict>,
+    /// Observation or reviewer notes.
     #[arg(long)]
     pub notes: Option<String>,
     /// Observed components; repeats. Omitted means not measured yet.
@@ -77,19 +90,25 @@ pub struct ProbeArgs {
     /// Record a measured empty touched set.
     #[arg(long)]
     pub observed_empty: bool,
+    /// Measured number of changed files; omitted means absent.
     #[arg(long)]
     pub files_changed: Option<u64>,
+    /// Measured number of touched modules; omitted means absent.
     #[arg(long)]
     pub modules_touched: Option<u64>,
+    /// Measured number of changed signatures; omitted means absent.
     #[arg(long)]
     pub signatures_changed: Option<u64>,
+    /// Measured number of ownership boundaries crossed; omitted means absent.
     #[arg(long)]
     pub owners_crossed: Option<u64>,
+    /// Measured number of broken tests; omitted means absent.
     #[arg(long)]
     pub tests_broken: Option<u64>,
     /// Reviewer's short assessment of a designed probe.
     #[arg(long)]
     pub legibility: Option<String>,
+    /// Optional reviewer score for a designed probe, from 1 to 5.
     #[arg(long, value_parser = clap::value_parser!(u8).range(1..=5))]
     pub legibility_score: Option<u8>,
 }
@@ -112,7 +131,7 @@ pub enum ProbeOp {
         #[arg(long)]
         force: bool,
     },
-    /// Preview expired probes for removal; --apply removes records and retained refs.
+    /// Preview expired probes and unresolved misses; --apply removes records and pins.
     Prune {
         #[arg(long)]
         apply: bool,
@@ -121,7 +140,7 @@ pub enum ProbeOp {
     },
     #[command(hide = true)]
     Guard { state: String },
-    /// Import any of the five documented cost counters from JSON.
+    /// Replace one observation from flat counters or a checkset JSON report.
     Import {
         json: std::path::PathBuf,
         #[arg(long)]
@@ -391,7 +410,7 @@ pub fn save(dir: &Path, args: ProbeArgs, adding: bool) -> Result<()> {
             legibility_score: None,
         }
     } else {
-        let p = probes[index.context("probe not found; use list probes")?].clone();
+        let p = probes[index.context("evidence not found; use list probes")?].clone();
         anyhow::ensure!(
             args.stressor.is_none() && args.system.is_none() && args.approach.is_none(),
             "stressor, system and approach are immutable; record a new probe"
@@ -544,7 +563,7 @@ pub fn save(dir: &Path, args: ProbeArgs, adding: bool) -> Result<()> {
     }
     write(dir, &probes)?;
     if adding {
-        println!("Added probe {}", args.shortname);
+        println!("Added {} {}", if args.approach == Some(Approach::Encounter) { "encounter" } else { "probe" }, args.shortname);
     }
     Ok(())
 }
@@ -664,7 +683,7 @@ pub fn import(dir: &Path, name: &str, report: &Path, force: bool) -> Result<()> 
     let p = probes
         .iter_mut()
         .find(|p| p.shortname == name)
-        .context("probe not found; use list probes")?;
+        .context("evidence not found; use list probes")?;
     anyhow::ensure!(report.diff.as_deref().is_none_or(|v| v == "merge-base"),
         "report diff must be merge-base");
     if let Some(head) = &report.head {
@@ -717,7 +736,7 @@ pub fn remove(dir: &Path, name: &str) -> Result<()> {
     let index = probes
         .iter()
         .position(|p| p.shortname == name)
-        .context("probe not found; use list probes")?;
+        .context("evidence not found; use list probes")?;
     super::probe_git::unpin(dir, &probes[index])?;
     probes.remove(index);
     write(dir, &probes)
@@ -772,7 +791,7 @@ fn print_comparison(mut probes: Vec<Probe>) {
             p.shortname.clone(),
         )
     });
-    println!("system\tprobe\tapproach\thits\tmisses\tover-coupling\tunmapped-paths\tunmapped-modules\tfiles_changed\tmodules_touched\tsignatures_changed\towners_crossed\ttests_broken\tverdict\tstate\tfreshness-reasons");
+    println!("system\tevidence\tapproach\thits\tmisses\tover-coupling\tunmapped-paths\tunmapped-modules\tfiles_changed\tmodules_touched\tsignatures_changed\towners_crossed\ttests_broken\tverdict\tstate\tfreshness-reasons");
     for p in probes {
         let (hits, misses, over) = p
             .mapping()
@@ -829,33 +848,33 @@ pub fn warnings(dir: &Path) -> Result<Vec<String>> {
         }
     });
     for p in all.into_iter().filter(|p| !p.superseded) {
+        let kind = if p.approach == Approach::Encounter { "encounter" } else { "probe" };
         let freshness = super::probe_git::freshness(&p);
         for reason in freshness.reasons {
-            warnings.push(format!(
-                "probe {}: {} / {}: {}",
-                p.shortname, freshness.state, reason.kind, reason.reason
-            ));
+            let state = if freshness.state == reason.kind { reason.kind.clone() }
+                else { format!("{} / {}", freshness.state, reason.kind) };
+            warnings.push(format!("{kind} {}: {}: {}", p.shortname, state, reason.reason));
         }
         if p.approach != Approach::Encounter
             && (p.model.as_ref().is_none_or(|v| v.trim().is_empty())
                 || p.effort.as_ref().is_none_or(|v| v.trim().is_empty()))
         {
             warnings.push(format!(
-                "probe {}: model or effort not recorded",
+                "{kind} {}: model or effort not recorded",
                 p.shortname
             ));
         }
         if p.approach != Approach::Encounter && p.break_condition.trim().is_empty() {
-            warnings.push(format!("probe {}: empty break condition", p.shortname));
+            warnings.push(format!("{kind} {}: empty break condition", p.shortname));
         }
         if p.approach != Approach::Encounter && p.verdict.is_some() && p.git_ref.trim().is_empty() {
-            warnings.push(format!("probe {}: verdict has no git ref", p.shortname));
+            warnings.push(format!("{kind} {}: verdict has no git ref", p.shortname));
         }
         if p.approach == Approach::Designed
             && p.design_note.as_ref().is_none_or(|v| v.trim().is_empty())
         {
             warnings.push(format!(
-                "probe {}: designed approach has no design note",
+                "{kind} {}: designed approach has no design note",
                 p.shortname
             ));
         }
@@ -881,9 +900,9 @@ pub fn warnings(dir: &Path) -> Result<Vec<String>> {
                             .map(|s| s.shortname.clone())
                     })
                     .collect::<BTreeSet<_>>();
-                warnings.push(format!("probe {}: possible hyperliminal coupling at component {} (other stressors: {})", p.shortname, component, if others.is_empty() { "none mapped".into() } else { names(&others) }));
+                warnings.push(format!("{kind} {}: possible hyperliminal coupling at component {} (other stressors: {})", p.shortname, component, if others.is_empty() { "none mapped".into() } else { names(&others) }));
                 warnings.push(format!(
-                    "probe {} / component {} / stressor {} / system {}: unresolved mapping miss",
+                    "{kind} {} / component {} / stressor {} / system {}: unresolved mapping miss",
                     p.shortname, component, name, p.system
                 ));
             }
@@ -893,13 +912,13 @@ pub fn warnings(dir: &Path) -> Result<Vec<String>> {
                 continue;
             }
             warnings.push(format!(
-                "probe {}: unmapped touched module {module}; use probe map with a module glob",
+                "{kind} {}: unmapped touched module {module}; use probe map with a module glob",
                 p.shortname
             ));
         }
         for path in &p.unmapped_paths {
             warnings.push(format!(
-                "probe {}: unmapped touched path {path}; use probe map",
+                "{kind} {}: unmapped touched path {path}; use probe map",
                 p.shortname
             ));
         }
@@ -915,7 +934,7 @@ pub fn run(cfg: &crate::config::Config, op: ProbeOp) -> Result<()> {
         return Ok(());
     }
     if let ProbeOp::Suggest { max, system } = op {
-        return suggest(&super::metadata_dir(cfg)?, system.as_deref(), max);
+        return suggest(&super::metadata_dir(cfg)?, system.as_deref(), max, &cfg.config_path);
     }
     if let ProbeOp::Prune { apply: false, .. } = op {
         return prune(&super::metadata_dir(cfg)?, false, false);
@@ -956,14 +975,15 @@ pub fn run(cfg: &crate::config::Config, op: ProbeOp) -> Result<()> {
 
 #[derive(Subcommand)]
 pub enum EvidenceOp {
-    /// Suggest force-named commits not yet covered by recorded encounters; never auto-records.
-    Suggest {
+    /// List force-named commits without recorded encounters (latest 256 by default).
+    #[command(alias = "suggest")]
+    Uncaptured {
         #[arg(long)]
         range: Option<String>,
     },
 }
 pub fn suggest_evidence(cfg: &crate::config::Config, op: EvidenceOp) -> Result<()> {
-    let EvidenceOp::Suggest { range } = op;
+    let EvidenceOp::Uncaptured { range } = op;
     let dir = super::metadata_dir(cfg)?;
     let forces = stressors::load(&dir)?;
     let evidence = load(&dir)?;
@@ -985,8 +1005,13 @@ pub fn suggest_evidence(cfg: &crate::config::Config, op: EvidenceOp) -> Result<(
             }
         }
     }
-    let range = range.as_deref().unwrap_or("HEAD");
-    let log = git_output(&cfg.repo_root, &["log", "--format=%H%x09%s", range, "--"])?;
+    let patterns = forces.iter().map(|stressor| {
+        regex::Regex::new(&format!(r"(^|[^a-zA-Z0-9_-]){}($|[^a-zA-Z0-9_-])", regex::escape(&stressor.shortname)))
+    }).collect::<std::result::Result<Vec<_>, _>>()?;
+    let mut args = vec!["log", "--format=%H%x09%s"];
+    if range.is_none() { args.push("--max-count=256"); }
+    args.extend([range.as_deref().unwrap_or("HEAD"), "--"]);
+    let log = git_output(&cfg.repo_root, &args)?;
     for line in log.lines() {
         let Some((oid, subject)) = line.split_once('\t') else {
             continue;
@@ -996,11 +1021,7 @@ pub fn suggest_evidence(cfg: &crate::config::Config, op: EvidenceOp) -> Result<(
         }
         let force_id =
             crate::verification::commit_msg::parse_force_subject(subject).map(|(_, id, _)| id);
-        for stressor in &forces {
-            let pattern = regex::Regex::new(&format!(
-                r"(^|[^a-zA-Z0-9_-]){}($|[^a-zA-Z0-9_-])",
-                regex::escape(&stressor.shortname)
-            ))?;
+        for (stressor, pattern) in forces.iter().zip(&patterns) {
             let named_by_id = force_id
                 .as_ref()
                 .is_some_and(|id| id.eq_ignore_ascii_case(&stressor.id));
@@ -1074,14 +1095,14 @@ fn prune(dir: &Path, apply: bool, force: bool) -> Result<()> {
     Ok(())
 }
 
-pub fn suggest(dir: &Path, system: Option<&str>, max: usize) -> Result<()> {
+pub fn suggest(dir: &Path, system: Option<&str>, max: usize, config_path: &Path) -> Result<()> {
     let all = load(dir)?;
     let mut systems: BTreeSet<String> = all.iter().map(|p| p.system.clone()).collect();
     if let Some(system) = system {
         systems = BTreeSet::from([system.to_owned()]);
     }
     if systems.is_empty() {
-        systems.insert("pilot".into());
+        systems.insert(super::config::probe_default_system(config_path)?);
     }
     let mut ranked = Vec::new();
     let stressors = stressors::load(dir)?;

@@ -540,6 +540,7 @@ pub enum AddTarget {
 
 #[derive(Subcommand)]
 pub enum RemoveTarget {
+    /// Remove evidence and its retained probe pin, if any.
     Probe { #[arg(long)] shortname: String },
     /// Remove a stressor force by shortname.
     Stressor {
@@ -760,6 +761,7 @@ pub enum DismissReasonArg {
 
 #[derive(Subcommand)]
 pub enum ListTarget {
+    /// List mapping evidence, measured cost, and freshness across systems.
     Probes { #[arg(long)] stressor: Option<String>, #[arg(long)] system: Option<String>, #[arg(long)] json: bool },
     Stressors,
     Purposes,
@@ -1024,7 +1026,8 @@ pub fn run() -> Result<()> {
                     walk_reminder::record_completed(&meta, walk_kind)?;
                     crate::storage::git_sidecar::persist_if_sidecar(&cfg, &meta)?;
                     println!("Recorded {}-walk completion", walk_kind.as_str());
-                    if let Err(error) = crate::storage::probes::suggest(&meta, None, 2) { eprintln!("Probe suggestions unavailable: {error}"); }
+                    println!("Suggested probes:");
+                    if let Err(error) = crate::storage::probes::suggest(&meta, None, 2, &cfg.config_path) { eprintln!("Probe suggestions unavailable: {error}"); }
                 } else {
                     walk_reminder::record_deferred(&meta, walk_kind)?;
                     crate::storage::git_sidecar::persist_if_sidecar(&cfg, &meta)?;
