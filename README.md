@@ -463,6 +463,22 @@ unless it leaves unresolved misses; pending encounters do not. Set
 `[probes] default_system = "pilot"` for new ledgers. Completed walks print up to
 two suggestions without blocking the walk record.
 
+Checkset reports retain `unparsed` entries (file, revision, and reason). Nonempty
+entries show “signatures incomplete” in comparisons and verification. Reports
+with schema or paths but no head warn that provenance was not checked. Unowned
+files remain visible beside the ownership measurement. Encounter imports check
+head against the resolved end of `--work-ref`.
+
+A branch deletion or rename keeps its probe commit pinned. The hook reconnects
+a detached probe when a later branch update starts at its uniquely retained
+commit. When several probes share that commit, choose explicitly with
+`residual probe rename PROBE NEW-REF`. This command also handles a rename with
+no later commit. Atomic delete/create ref transactions reconnect immediately.
+Generated hooks use `/bin/sh`, resolve Git paths at runtime, and ignore loose-ref
+pruning during packing or garbage collection. A corrupt index diagnostic names
+the file: restore its backup, or remove it and re-save every affected ledger's
+probes with `residual update probe --shortname NAME`.
+
 ## License
 
 MIT
