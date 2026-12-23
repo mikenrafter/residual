@@ -974,12 +974,12 @@ else
   case "$1" in prepared|committed) ;; *) exit 0 ;; esac
   [ -s "$index_file" ] || exit 0
   index=$(cat "$index_file" 2>/dev/null) || exit 0
-  case "$index" in *'"branch":'*) ;; *) exit 0 ;; esac
+  case "$index" in *'"retired":false'*) ;; *'"retired":'*) exit 0 ;; *'"branch":'*) ;; *) exit 0 ;; esac
   input=$(cat) || exit 0
 fi
 case "$1" in prepared|committed) ;; *) exit 0 ;; esac
 index=${index:-$(cat "$index_file" 2>/dev/null)}
-case "$index" in *'"branch":'*) ;; *) exit 0 ;; esac
+case "$index" in *'"retired":false'*) ;; *'"retired":'*) exit 0 ;; *'"branch":'*) ;; *) exit 0 ;; esac
 relevant=false
 while read -r old new ref; do
   case "$ref" in refs/heads/*) ;; *) continue ;; esac
