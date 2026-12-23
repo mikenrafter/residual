@@ -23,11 +23,11 @@ pub mod personas;
 pub mod provenance;
 pub mod purposes;
 // Modeled component (actual in the ledger) not yet wired into the CLI.
+pub mod probe_git;
+pub mod probes;
 #[allow(dead_code)]
 pub mod research;
 pub mod residues;
-pub mod probes;
-pub mod probe_git;
 pub mod stressors;
 pub mod terminology;
 pub mod write_authorization;
@@ -236,7 +236,9 @@ pub fn add(cfg: &Config, mut target: AddTarget, force: bool) -> Result<()> {
     write_authorization::require(cfg)?;
     let dir = metadata_dir_for_mutation(cfg)?;
     let session = integrity::sessions::begin_mutation(&dir, force)?;
-    if let AddTarget::Probe(args) = &mut target { args.config_path = Some(cfg.config_path.clone()); }
+    if let AddTarget::Probe(args) = &mut target {
+        args.config_path = Some(cfg.config_path.clone());
+    }
     add_entry(&dir, target)?;
     session.commit()?;
     git_sidecar::persist_if_sidecar(cfg, &dir)?;
@@ -257,7 +259,9 @@ pub fn update(cfg: &Config, mut target: UpdateTarget, force: bool) -> Result<()>
     write_authorization::require(cfg)?;
     let dir = metadata_dir_for_mutation(cfg)?;
     let session = integrity::sessions::begin_mutation(&dir, force)?;
-    if let UpdateTarget::Probe(args) = &mut target { args.config_path = Some(cfg.config_path.clone()); }
+    if let UpdateTarget::Probe(args) = &mut target {
+        args.config_path = Some(cfg.config_path.clone());
+    }
     update_entry(&dir, target)?;
     session.commit()?;
     git_sidecar::persist_if_sidecar(cfg, &dir)?;
@@ -475,10 +479,14 @@ fn update_entry(dir: &Path, target: UpdateTarget) -> Result<()> {
 
 fn remove_entry(dir: &Path, target: RemoveTarget) -> Result<()> {
     match target {
-        RemoveTarget::Probe { shortname } => probes::remove(dir, &shortname)?, 
+        RemoveTarget::Probe { shortname } => probes::remove(dir, &shortname)?,
         RemoveTarget::Stressor { shortname } => {
             let id = resolve_force_shortname(dir, &shortname)?;
-            anyhow::ensure!(!probes::load(dir)?.iter().any(|p| p.stressor_id == id), "stressor '{}' has evidence; remove its probe/evidence records first", shortname);
+            anyhow::ensure!(
+                !probes::load(dir)?.iter().any(|p| p.stressor_id == id),
+                "stressor '{}' has evidence; remove its probe/evidence records first",
+                shortname
+            );
             let force_id = stressors::remove_by_shortname(dir, &shortname)?;
             let residues = residues::load(dir)?
                 .into_iter()
@@ -834,7 +842,11 @@ fn add_entry(dir: &Path, target: AddTarget) -> Result<()> {
 pub fn list(cfg: &Config, target: ListTarget) -> Result<()> {
     let dir = metadata_dir(cfg)?;
     match target {
-        ListTarget::Probes { stressor, system, json } => probes::list(&dir, stressor.as_deref(), system.as_deref(), json)?,
+        ListTarget::Probes {
+            stressor,
+            system,
+            json,
+        } => probes::list(&dir, stressor.as_deref(), system.as_deref(), json)?,
         ListTarget::Stressors => {
             let items = stressors::load(&dir)?;
             if items.is_empty() {
