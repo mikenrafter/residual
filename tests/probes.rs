@@ -1549,3 +1549,136 @@ fn linked_worktree_manages_shared_probe_identity() {
         .current_dir(dir.path()).output().unwrap();
     assert!(!pin.status.success());
 }
+
+// why: recording from the experiment must measure movement of the source system, not itself.
+// catches: HEAD resolves to the probe ref, or missing system refs expose raw Git failures.
+#[test]
+fn default_system_ref_tracks_source_branch() {
+    let dir = git_fixture();
+    let source = git(&dir, &["symbolic-ref", "HEAD"]);
+    ok(&dir, &["probe", "map", "--component", "api", "--glob", "app.rs"]);
+    ok(&dir, &["probe", "map", "--component", "db", "--glob", "db.rs"]);
+    git(&dir, &["checkout", "-q", "throwaway"]);
+    ok(&dir, &["add", "probe", "--shortname", "source-check", "--stressor", "shift", "--system", "pilot",
+        "--git-ref", "throwaway", "--break-condition", "fail"]);
+    assert_eq!(rows(&dir)[0]["git"]["system_ref"], source.trim());
+    fs::write(dir.path().join("app.rs"), "probe work\n").unwrap();
+    git(&dir, &["add", "app.rs"]);
+    git(&dir, &["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "experiment"]);
+    assert_eq!(rows(&dir)[0]["state"], "live");
+    git(&dir, &["checkout", "-q", "--detach", source.trim()]);
+    git(&dir, &["branch", "-D", "throwaway"]);
+    assert_eq!(rows(&dir)[0]["state"], "live");
+    git(&dir, &["update-ref", "-d", source.trim()]);
+    let text = ok(&dir, &["list", "probes"]);
+    assert!(text.contains("system ref") && text.contains("unavailable"), "{text}");
+    assert!(!text.contains("fatal:") && !text.contains("bad revision"), "{text}");
+}
+
+// why: missing path coverage is unknown evidence, even if a glob is added after a run.
+// catches: partial or retroactively expanded snapshots incorrectly report live evidence.
+#[test]
+fn missing_component_globs_remain_untracked() {
+    let dir = git_fixture();
+    add_pinned(&dir);
+    let text = ok(&dir, &["list", "probes"]);
+    assert!(text.contains("not tracked") && text.contains("db"), "{text}");
+    ok(&dir, &["probe", "map", "--component", "db", "--glob", "db.rs"]);
+    ok(&dir, &["update", "probe", "--shortname", "branch-trial", "--notes", "new mapping is not a rerun"]);
+    let text = ok(&dir, &["list", "probes"]);
+    assert!(text.contains("not tracked") && text.contains("db"), "{text}");
+}
+
+// why: a pending real-work record contains no result capable of satisfying a stressor.
+// catches: unmeasured encounters suppress the next experiment forever.
+#[test]
+fn pending_encounter_does_not_satisfy_suggestions() {
+    let dir = fixture();
+    ok(&dir, &["add", "evidence", "--kind", "encounter", "--shortname", "pending-real", "--stressor", "shift",
+        "--system", "pilot", "--work-ref", "BASE..HEAD", "--development-style", "structural"]);
+    let text = ok(&dir, &["probe", "suggest", "--system", "pilot"]);
+    assert!(text.contains("shift\tpilot\t") && text.contains("awaiting observation"), "{text}");
+    ok(&dir, &["update", "evidence", "--shortname", "pending-real", "--observed-empty", "--verdict", "survives"]);
+    assert!(ok(&dir, &["probe", "suggest", "--system", "pilot"]).is_empty());
+}
+
+// why: pruning must expose and preserve unresolved coupling evidence until explicitly forced.
+// catches: dry-run hides misses or apply silently destroys the only record of hidden coupling.
+#[test]
+fn prune_requires_acknowledging_unresolved_mapping() {
+    let dir = fixture();
+    add(&dir, "unresolved", "pilot");
+    ok(&dir, &["update", "probe", "--shortname", "unresolved", "--touched-component", "cache"]);
+    ok(&dir, &["probe", "expire", "unresolved", "--reason", "old"]);
+    let text = ok(&dir, &["probe", "prune"]);
+    assert!(text.contains("unresolved mapping misses: cache") && text.contains("hyperliminal"), "{text}");
+    let before = fs::read(dir.path().join("residual/probes.csv")).unwrap();
+    let refusal = run(&dir, &["probe", "prune", "--apply"]);
+    assert!(!refusal.status.success());
+    assert!(String::from_utf8_lossy(&refusal.stderr).contains("--force"));
+    assert_eq!(fs::read(dir.path().join("residual/probes.csv")).unwrap(), before);
+    ok(&dir, &["probe", "prune", "--apply", "--force"]);
+    assert!(rows(&dir).is_empty());
+}
+
+// why: reports belong to the measured revision and each import is one complete observation.
+// catches: foreign report heads are accepted or omitted counters retain unrelated old values.
+#[test]
+fn import_checks_provenance_and_replaces_observation() {
+    let dir = git_fixture();
+    add_pinned(&dir);
+    let base = git(&dir, &["rev-parse", "HEAD"]);
+    let tip = git(&dir, &["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+        "commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "measured work"]);
+    git(&dir, &["update-ref", "refs/heads/throwaway", tip.trim()]);
+    let report = dir.path().join("provenance.json");
+    let payload = serde_json::json!({"schema":1,"repo":dir.path(),"base":base.trim(),"head":tip.trim(),"diff":"merge-base",
+        "files_changed":10,"paths":["app.rs"],"modules":["."],"signatures":["app.rs:main"]});
+    fs::write(&report, payload.to_string()).unwrap();
+    ok(&dir, &["probe", "import", report.to_str().unwrap(), "--shortname", "branch-trial"]);
+    assert_eq!(rows(&dir)[0]["report_head"], tip.trim());
+    assert_eq!(rows(&dir)[0]["report_base"], base.trim());
+    assert_eq!(git(&dir, &["rev-parse", "refs/residual/probes/branch-trial"]), tip);
+    let before = fs::read(dir.path().join("residual/probes.csv")).unwrap();
+    let mut wrong = payload.clone();
+    wrong["head"] = serde_json::Value::String("f".repeat(40));
+    fs::write(&report, wrong.to_string()).unwrap();
+    let refusal = run(&dir, &["probe", "import", report.to_str().unwrap(), "--shortname", "branch-trial"]);
+    assert!(!refusal.status.success());
+    assert!(String::from_utf8_lossy(&refusal.stderr).contains("--force"));
+    assert_eq!(fs::read(dir.path().join("residual/probes.csv")).unwrap(), before);
+    ok(&dir, &["probe", "import", report.to_str().unwrap(), "--shortname", "branch-trial", "--force"]);
+    fs::write(&report, "{\"paths\":[]}").unwrap();
+    ok(&dir, &["probe", "import", report.to_str().unwrap(), "--shortname", "branch-trial"]);
+    let row = rows(&dir).remove(0);
+    assert!(row["cost"]["files_changed"].is_null());
+    assert!(row["signatures"].is_null());
+    assert!(row["report_head"].is_null());
+    assert_eq!(row["touched_paths"], serde_json::json!([]));
+}
+
+// why: recommendations need a configurable system and commit capture must bound default work.
+// catches: hard-coded pilot labels, duplicate suggest command semantics, or scanning all history.
+#[test]
+fn suggestions_use_policy_and_uncaptured_bounds_history() {
+    let dir = git_fixture();
+    let config = dir.path().join("residual/config.toml");
+    let mut text = fs::read_to_string(&config).unwrap();
+    text.push_str("\n[probes]\ndefault_system = \"design:primary\"\n");
+    fs::write(&config, text).unwrap();
+    let suggestions = ok(&dir, &["probe", "suggest"]);
+    assert!(suggestions.contains("shift\tdesign:primary\t"), "{suggestions}");
+    let tree = git(&dir, &["rev-parse", "HEAD^{tree}"]);
+    let old = git(&dir, &["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit-tree",
+        tree.trim(), "-p", "HEAD", "-m", "shift - old work"]);
+    let mut parent = old.trim().to_owned();
+    for _ in 0..256 {
+        parent = git(&dir, &["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit-tree",
+            tree.trim(), "-p", &parent, "-m", "ordinary work"]).trim().to_owned();
+    }
+    git(&dir, &["update-ref", "HEAD", &parent]);
+    let text = ok(&dir, &["evidence", "uncaptured"]);
+    assert!(!text.contains(old.trim()), "default capture scanned beyond 256 commits: {text}");
+    let text = ok(&dir, &["evidence", "uncaptured", "--range", "HEAD"]);
+    assert!(text.contains(old.trim()), "explicit range omitted old force subject: {text}");
+}
