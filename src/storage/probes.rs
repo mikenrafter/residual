@@ -1535,7 +1535,25 @@ fn probe_worktree_admin(repo: &Path, path: &str) -> Option<std::path::PathBuf> {
             if std::fs::read_to_string(entry.path().join("gitdir"))
                 .ok()
                 .is_some_and(|backlink| {
-                    Path::new(backlink.trim()).parent() == Some(Path::new(path))
+                    // Git anchors relative backlinks at this admin directory. Resolve
+                    // lexically because the checkout itself may be temporarily absent.
+                    let backlink = Path::new(backlink.trim());
+                    let absolute = if backlink.is_absolute() {
+                        backlink.to_path_buf()
+                    } else {
+                        entry.path().join(backlink)
+                    };
+                    let mut normalized = std::path::PathBuf::new();
+                    for component in absolute.components() {
+                        match component {
+                            std::path::Component::ParentDir => {
+                                normalized.pop();
+                            }
+                            std::path::Component::CurDir => {}
+                            component => normalized.push(component.as_os_str()),
+                        }
+                    }
+                    normalized.parent() == Some(Path::new(path))
                 })
             {
                 return Some(entry.path());
