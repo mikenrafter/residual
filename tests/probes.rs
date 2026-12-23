@@ -2687,3 +2687,343 @@ fn expired_and_pruned_probes_do_not_skip_checks_or_follow_tips() {
     ok(&dir, &["probe", "prune", "--apply"]);
     assert!(!run(&dir, &["probe", "branch-check"]).status.success());
 }
+
+// why: rewriting a known live branch retains its new work just like an ordinary commit.
+// catches: ancestry-only adoption freezes the pin after amend or rebase.
+#[test]
+fn round4_pin_follows_real_amend_and_rebase() {
+    let dir = git_fixture();
+    let system = git(&dir, &["symbolic-ref", "--short", "HEAD"]);
+    add_pinned(&dir);
+    assert!(run(&dir, &["generate", "hook"]).status.success());
+    git(&dir, &["checkout", "-q", "throwaway"]);
+    fs::write(dir.path().join("app.rs"), "probe work\n").unwrap();
+    git(&dir, &["add", "app.rs"]);
+    assert!(hooked_commit(&dir).status.success());
+    git(
+        &dir,
+        &[
+            "-c",
+            "user.name=F",
+            "-c",
+            "user.email=f@x",
+            "commit",
+            "--amend",
+            "-qm",
+            "amended probe work",
+        ],
+    );
+    let amended = git(&dir, &["rev-parse", "HEAD"]);
+    assert_eq!(
+        git(&dir, &["rev-parse", "refs/residual/probes/branch-trial"]),
+        amended
+    );
+    git(&dir, &["checkout", "-q", system.trim()]);
+    fs::write(dir.path().join("other.txt"), "system work\n").unwrap();
+    git(&dir, &["add", "other.txt"]);
+    assert!(hooked_commit(&dir).status.success());
+    git(&dir, &["checkout", "-q", "throwaway"]);
+    git(
+        &dir,
+        &[
+            "-c",
+            "user.name=F",
+            "-c",
+            "user.email=f@x",
+            "rebase",
+            system.trim(),
+        ],
+    );
+    let rebased = git(&dir, &["rev-parse", "HEAD"]);
+    assert_ne!(rebased, amended);
+    assert_eq!(
+        git(&dir, &["rev-parse", "refs/residual/probes/branch-trial"]),
+        rebased
+    );
+    git(&dir, &["checkout", "-q", system.trim()]);
+    git(
+        &dir,
+        &[
+            "-c",
+            "residual.probes.blockDelete=false",
+            "branch",
+            "-D",
+            "throwaway",
+        ],
+    );
+    assert_eq!(
+        git(&dir, &["rev-parse", "refs/residual/probes/branch-trial"]),
+        rebased
+    );
+}
+
+// why: portable Git hooks cannot infer a delete-only rename before deciding whether to block.
+// catches: misleading deletion messages and a supported rename losing HEAD or pin tracking.
+#[test]
+fn round4_blocked_git_rename_has_a_working_one_command_alternative() {
+    for packed in [false, true] {
+        for checked_out in [false, true] {
+            let dir = git_fixture();
+            add_pinned(&dir);
+            assert!(run(&dir, &["generate", "hook"]).status.success());
+            if checked_out {
+                git(&dir, &["checkout", "-q", "throwaway"]);
+            }
+            let head = git(&dir, &["symbolic-ref", "HEAD"]);
+            if packed {
+                git(&dir, &["pack-refs", "--all"]);
+            }
+            let refused = Command::new("git")
+                .env("PATH", cli_path())
+                .args(["branch", "-m", "throwaway", "probe/renamed"])
+                .current_dir(dir.path())
+                .output()
+                .unwrap();
+            assert!(!refused.status.success());
+            let warning = String::from_utf8_lossy(&refused.stderr);
+            assert!(
+                warning.contains("residual probe rename branch-trial"),
+                "{warning}"
+            );
+            assert!(!warning.contains("was deleted or renamed"), "{warning}");
+            let renamed = ok(&dir, &["probe", "rename", "branch-trial", "probe/renamed"]);
+            assert!(!renamed.contains("blocked"));
+            assert!(
+                Command::new("git")
+                    .args(["show-ref", "--verify", "--quiet", "refs/heads/throwaway"])
+                    .current_dir(dir.path())
+                    .status()
+                    .unwrap()
+                    .code()
+                    == Some(1)
+            );
+            assert_eq!(
+                git(&dir, &["symbolic-ref", "HEAD"]).trim(),
+                if checked_out {
+                    "refs/heads/probe/renamed"
+                } else {
+                    head.trim()
+                }
+            );
+            git(&dir, &["checkout", "-q", "probe/renamed"]);
+            assert!(hooked_commit(&dir).status.success());
+            assert_eq!(
+                git(&dir, &["rev-parse", "refs/residual/probes/branch-trial"]),
+                git(&dir, &["rev-parse", "HEAD"])
+            );
+        }
+    }
+}
+
+// why: a rejected ref transaction must not change eligibility of unrelated probe branches.
+// catches: prepared snapshots leaking through abort or a later authorized evidence save.
+#[test]
+fn round4_blocked_delete_preserves_prefix_exemptions() {
+    let dir = git_fixture();
+    add_pinned(&dir);
+    git(&dir, &["branch", "probe/unrecorded"]);
+    assert!(run(&dir, &["generate", "hook"]).status.success());
+    let blocked = Command::new("git")
+        .env("PATH", cli_path())
+        .args(["branch", "-D", "throwaway"])
+        .current_dir(dir.path())
+        .output()
+        .unwrap();
+    assert!(!blocked.status.success());
+    ok(
+        &dir,
+        &[
+            "update",
+            "probe",
+            "--shortname",
+            "branch-trial",
+            "--notes",
+            "still live",
+        ],
+    );
+    git(&dir, &["checkout", "-q", "probe/unrecorded"]);
+    assert!(run(&dir, &["probe", "branch-check"]).status.success());
+}
+
+// why: contention cannot bypass confirmed deletion protection or block unrelated Git operations.
+// catches: try_lock fails open in block mode or fails closed for commits and other branches.
+#[test]
+fn round4_index_contention_blocks_only_live_probe_deletion() {
+    let dir = git_fixture();
+    add_pinned(&dir);
+    assert!(run(&dir, &["generate", "hook"]).status.success());
+    git(&dir, &["branch", "unrelated"]);
+    let lock = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(dir.path().join(".git/residual-probes-index.lock"))
+        .unwrap();
+    lock.lock().unwrap();
+    let blocked = Command::new("git")
+        .env("PATH", cli_path())
+        .args(["branch", "-D", "throwaway"])
+        .current_dir(dir.path())
+        .output()
+        .unwrap();
+    assert!(!blocked.status.success());
+    assert!(String::from_utf8_lossy(&blocked.stderr).contains("index busy"));
+    git(&dir, &["show-ref", "--verify", "refs/heads/throwaway"]);
+    git(&dir, &["branch", "-D", "unrelated"]);
+    assert!(hooked_commit(&dir).status.success());
+    git(&dir, &["pack-refs", "--all"]);
+    git(
+        &dir,
+        &[
+            "-c",
+            "residual.probes.blockDelete=false",
+            "branch",
+            "-D",
+            "throwaway",
+        ],
+    );
+    lock.unlock().unwrap();
+}
+
+// why: equal initial content is not proof that a new experiment is a renamed old experiment.
+// catches: a deleted zero-work probe adopting an unrelated probe branch; silent same-name restore.
+#[test]
+fn round4_detach_identity_requires_content_or_explicit_intent() {
+    let dir = git_fixture();
+    add_pinned(&dir);
+    ok(&dir, &["generate", "hook"]);
+    let pin = git(&dir, &["rev-parse", "throwaway"]);
+    git(&dir, &["branch", "-D", "throwaway"]);
+    git(&dir, &["checkout", "-qb", "probe/unrelated", pin.trim()]);
+    let commit = hooked_commit(&dir);
+    assert!(commit.status.success());
+    assert_eq!(rows(&dir)[0]["git_ref"], "throwaway");
+    assert_eq!(
+        git(&dir, &["rev-parse", "refs/residual/probes/branch-trial"]),
+        pin
+    );
+}
+
+// why: pruning the last evidence should remove residual startup from ordinary Git hooks.
+// catches: retained tombstones defeating the generated shell fast path.
+#[test]
+fn round4_pruned_index_does_not_start_residual() {
+    use std::io::Write;
+    use std::os::unix::fs::PermissionsExt;
+    let dir = git_fixture();
+    add_pinned(&dir);
+    ok(&dir, &["generate", "hook"]);
+    ok(
+        &dir,
+        &["probe", "expire", "branch-trial", "--reason", "done"],
+    );
+    ok(&dir, &["probe", "prune", "--apply"]);
+    let bin = dir.path().join("fake-bin");
+    fs::create_dir(&bin).unwrap();
+    let marker = dir.path().join("residual-started");
+    fs::write(
+        bin.join("residual"),
+        format!("#!/bin/sh\ntouch '{}'\n", marker.display()),
+    )
+    .unwrap();
+    fs::set_permissions(bin.join("residual"), fs::Permissions::from_mode(0o755)).unwrap();
+    let mut paths = vec![bin];
+    paths.extend(std::env::split_paths(&std::env::var_os("PATH").unwrap()));
+    let mut child = Command::new(dir.path().join(".git/hooks/reference-transaction"))
+        .env("PATH", std::env::join_paths(paths).unwrap())
+        .arg("prepared")
+        .current_dir(dir.path())
+        .stdin(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    writeln!(
+        child.stdin.take().unwrap(),
+        "{} {} refs/heads/unrelated",
+        "1".repeat(40),
+        "0".repeat(40)
+    )
+    .unwrap();
+    assert!(child.wait().unwrap().success());
+    assert!(!marker.exists());
+}
+
+// why: a misspelled destination is a correctable user error rather than a Git diagnostic.
+// catches: raw ambiguous-revision errors escaping probe rename.
+#[test]
+fn round4_missing_rename_branch_is_actionable() {
+    let dir = git_fixture();
+    add_pinned(&dir);
+    let out = run(&dir, &["probe", "rename", "branch-trial", "nosuch"]);
+    // A missing destination is created when the current branch is still present.
+    let moved = out.status.success();
+    git(
+        &dir,
+        &["branch", "-D", if moved { "nosuch" } else { "throwaway" }],
+    );
+    let out = run(&dir, &["probe", "rename", "branch-trial", "missing-too"]);
+    let error = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success());
+    assert!(
+        error.contains("missing-too") && error.contains("create the branch"),
+        "{error}"
+    );
+    assert!(!error.contains("fatal:"), "{error}");
+}
+
+// why: recreating the known ref at its pin is explicit content-preserving restoration.
+// catches: a restored branch silently remaining detached and losing later work.
+#[test]
+fn round4_same_name_restoration_is_announced() {
+    let dir = git_fixture();
+    add_pinned(&dir);
+    ok(&dir, &["generate", "hook"]);
+    let pin = git(&dir, &["rev-parse", "throwaway"]);
+    git(&dir, &["branch", "-D", "throwaway"]);
+    let restored = Command::new("git")
+        .env("PATH", cli_path())
+        .args(["branch", "throwaway", pin.trim()])
+        .current_dir(dir.path())
+        .output()
+        .unwrap();
+    assert!(restored.status.success());
+    assert!(String::from_utf8_lossy(&restored.stderr).contains("reattached probe branch-trial"));
+    assert_eq!(rows(&dir)[0]["git_ref"], "refs/heads/throwaway");
+}
+
+// why: rebase rewrites ancestry while preserving the identity of the recorded branch.
+// catches: ref continuity being rejected because the rebased commit is not a descendant.
+#[test]
+fn round4_pin_follows_real_rebase_independently() {
+    let dir = git_fixture();
+    let system = git(&dir, &["symbolic-ref", "--short", "HEAD"]);
+    add_pinned(&dir);
+    assert!(run(&dir, &["generate", "hook"]).status.success());
+    git(&dir, &["checkout", "-q", "throwaway"]);
+    fs::write(dir.path().join("app.rs"), "probe work\n").unwrap();
+    git(&dir, &["add", "app.rs"]);
+    assert!(hooked_commit(&dir).status.success());
+    let original = git(&dir, &["rev-parse", "HEAD"]);
+    git(&dir, &["checkout", "-q", system.trim()]);
+    fs::write(dir.path().join("other.txt"), "system work\n").unwrap();
+    git(&dir, &["add", "other.txt"]);
+    assert!(hooked_commit(&dir).status.success());
+    git(&dir, &["checkout", "-q", "throwaway"]);
+    git(
+        &dir,
+        &[
+            "-c",
+            "user.name=F",
+            "-c",
+            "user.email=f@x",
+            "rebase",
+            system.trim(),
+        ],
+    );
+    let rebased = git(&dir, &["rev-parse", "HEAD"]);
+    assert_ne!(rebased, original);
+    assert_eq!(
+        git(&dir, &["rev-parse", "refs/residual/probes/branch-trial"]),
+        rebased
+    );
+}
