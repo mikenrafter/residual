@@ -110,6 +110,7 @@ pub fn prepare(
     expires: Option<String>,
     config_path: Option<&Path>,
 ) -> Result<()> {
+    let recording = p.git.created.is_none();
     if p.git.created.is_none() {
         p.git.created = Some(Local::now().date_naive().to_string());
     }
@@ -165,6 +166,14 @@ pub fn prepare(
         let branch = probes::git_output(repo, &["rev-parse", "--symbolic-full-name", &p.git_ref])?;
         p.git.branch = branch.starts_with("refs/heads/").then_some(branch);
     }
+    if let Some(branch) = &p.git.branch {
+        if let Ok(tip) = probes::git_output(
+            repo,
+            &["rev-parse", "--verify", &format!("{branch}^{{commit}}")],
+        ) {
+            p.git.commit = Some(tip);
+        }
+    }
     if let Some(reference) = system_ref {
         p.git.system_ref = Some(reference);
     }
@@ -200,17 +209,22 @@ pub fn prepare(
         .chain(p.touched.iter().flatten())
         .collect();
     let mappings = probes::path_mappings(dir)?;
+    let legacy_snapshot = !recording && p.git.component_tracking.is_empty();
     for component in relevant {
         let globs = p
             .git
             .component_tracking
             .entry(component.clone())
             .or_insert_with(|| {
-                mappings
-                    .iter()
-                    .filter(|m| m.component == *component)
-                    .map(|m| m.glob.clone())
-                    .collect()
+                if legacy_snapshot {
+                    BTreeSet::new()
+                } else {
+                    mappings
+                        .iter()
+                        .filter(|m| m.component == *component)
+                        .map(|m| m.glob.clone())
+                        .collect()
+                }
             });
         p.git.component_globs.extend(globs.iter().cloned());
     }
@@ -612,8 +626,12 @@ case "$index" in *'"branch":'*) ;; *) exit 0 ;; esac
 relevant=false
 while read -r old new ref; do
   case "$ref" in refs/heads/*) ;; *) continue ;; esac
-  case "$new" in *[!0]*|"") ;; *) relevant=true; break ;; esac
-  case "$index" in *"\"branch\":\"$ref\""*) relevant=true; break ;; esac
+  case "$new" in
+    *[!0]*|"")
+      [ "$1" = committed ] || continue
+      case "$index" in *"\"branch\":\"$ref\""*) relevant=true; break ;; esac ;;
+    *) [ "$1" = prepared ] && relevant=true && break ;;
+  esac
 done <<EOF
 $input
 EOF

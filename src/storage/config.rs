@@ -270,6 +270,28 @@ pub fn probe_system_ref(config_path: &std::path::Path) -> Result<Option<String>>
         .transpose()
 }
 
+/// Suggested runs in an empty ledger use the project's chosen system label.
+pub fn probe_default_system(config_path: &std::path::Path) -> Result<String> {
+    if !config_path.exists() {
+        return Ok("pilot".into());
+    }
+    let policy: toml::Value = toml::from_str(&std::fs::read_to_string(config_path)?)?;
+    let configured = policy.get("probes").and_then(|v| v.get("default_system"));
+    match configured {
+        Some(value) => {
+            let label = value
+                .as_str()
+                .context("probes.default_system must be a string")?;
+            anyhow::ensure!(
+                !label.trim().is_empty(),
+                "probes.default_system must not be empty"
+            );
+            Ok(label.to_owned())
+        }
+        None => Ok("pilot".into()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -440,27 +462,5 @@ walk_reminder_interval_days = 14
                 .unwrap();
         assert!(both.branch_mode);
         assert!(!both.worktree_branch);
-    }
-}
-
-/// Suggested runs in an empty ledger use the project's chosen system label.
-pub fn probe_default_system(config_path: &std::path::Path) -> Result<String> {
-    if !config_path.exists() {
-        return Ok("pilot".into());
-    }
-    let policy: toml::Value = toml::from_str(&std::fs::read_to_string(config_path)?)?;
-    let configured = policy.get("probes").and_then(|v| v.get("default_system"));
-    match configured {
-        Some(value) => {
-            let label = value
-                .as_str()
-                .context("probes.default_system must be a string")?;
-            anyhow::ensure!(
-                !label.trim().is_empty(),
-                "probes.default_system must not be empty"
-            );
-            Ok(label.to_owned())
-        }
-        None => Ok("pilot".into()),
     }
 }
