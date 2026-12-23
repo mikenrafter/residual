@@ -394,7 +394,7 @@ fn index_entries(repo: &Path) -> Result<Vec<IndexEntry>> {
     if !path.exists() {
         return Ok(vec![]);
     }
-    Ok(serde_json::from_slice(&std::fs::read(path)?)?)
+    Ok(serde_json::from_slice(&std::fs::read(&path)?).with_context(|| format!("invalid probe index {}; restore its backup, or remove it and re-save every ledger probe with residual update probe --shortname NAME",path.display()))?)
 }
 fn write_index(repo: &Path, entries: &[IndexEntry]) -> Result<()> {
     let path = common(repo)?.join("residual-probes-index.json");
@@ -536,14 +536,111 @@ pub fn guard(transaction_state: &str) -> Result<()> {
     }
     Ok(())
 }
+fn live(e: &IndexEntry) -> bool {
+    !expired(e.expires.as_deref()).unwrap_or(true)
+        && !e
+            .created
+            .as_ref()
+            .and_then(|v| NaiveDate::parse_from_str(v, "%Y-%m-%d").ok())
+            .zip(e.max_age_days)
+            .is_some_and(|(d, n)| (Local::now().date_naive() - d).num_days() >= i64::from(n))
+}
+fn reattach_record(repo: &Path, e: &IndexEntry, branch: &str, commit: &str) -> Result<()> {
+    let original = std::env::current_dir()?;
+    let directory = e
+        .command_dir
+        .as_deref()
+        .filter(|p| p.is_dir())
+        .unwrap_or(repo);
+    std::env::set_current_dir(directory)?;
+    let cfg = crate::config::load();
+    std::env::set_current_dir(original)?;
+    let cfg = cfg?;
+    let dir = super::metadata_dir_for_mutation(&cfg)?;
+    let session = super::integrity::sessions::begin_mutation(&dir, false)?;
+    let mut records = probes::load(&dir)?;
+    let p = records
+        .iter_mut()
+        .find(|p| p.shortname == e.shortname)
+        .context("retained evidence record missing")?;
+    p.git_ref = branch.into();
+    p.git.branch = Some(branch.into());
+    p.git.commit = Some(commit.into());
+    p.git.repo = Some(common(repo)?);
+    probes::write(&dir, &records)?;
+    session.commit()?;
+    super::git_sidecar::persist_if_sidecar(&cfg, &dir)
+}
 fn guard_transaction(transaction_state: &str) -> Result<bool> {
     if !matches!(transaction_state, "prepared" | "committed") {
         return Ok(false);
     }
     let repo = std::env::current_dir()?;
-    let entries = index_entries(&repo)?;
+    let mut entries = index_entries(&repo)?;
     let mut input = String::new();
     std::io::stdin().read_to_string(&mut input)?;
+    let events: Vec<Vec<&str>> = input
+        .lines()
+        .map(|line| line.split_whitespace().collect())
+        .filter(|v: &Vec<&str>| v.len() == 3)
+        .collect();
+    if transaction_state == "committed" {
+        let mut changed = false;
+        for e in &mut entries {
+            if !e.branch.is_empty()
+                && probes::git_output(&repo, &["rev-parse", "--verify", &e.branch]).is_err()
+            {
+                e.branch.clear();
+                changed = true;
+            }
+        }
+        for fields in &events {
+            if !fields[2].starts_with("refs/heads/") || fields[1].bytes().all(|c| c == b'0') {
+                continue;
+            }
+            let candidates: Vec<usize> = entries
+                .iter()
+                .enumerate()
+                .filter(|(_, e)| live(e))
+                .filter(|(_, e)| {
+                    probes::git_output(
+                        &repo,
+                        &[
+                            "rev-parse",
+                            "--verify",
+                            &format!("refs/residual/probes/{}", e.shortname),
+                        ],
+                    )
+                    .is_ok_and(|pin| {
+                        pin == fields[0]
+                            || (fields[0].bytes().all(|c| c == b'0')
+                                && pin == fields[1]
+                                && events
+                                    .iter()
+                                    .any(|v| v[1].bytes().all(|c| c == b'0') && v[0] == pin))
+                    })
+                })
+                .map(|(i, _)| i)
+                .collect();
+            if !candidates.iter().any(|i| entries[*i].branch.is_empty()) {
+                continue;
+            }
+            if candidates.len() > 1 {
+                eprintln!(
+                    "residual: ambiguous retained probes; use residual probe rename PROBE NEW-REF"
+                );
+                continue;
+            }
+            if let Some(&i) = candidates.first() {
+                reattach_record(&repo, &entries[i], fields[2], fields[1])?;
+                entries[i].branch = fields[2].into();
+                changed = true;
+            }
+        }
+        if changed {
+            write_index(&repo, &entries)?;
+        }
+    }
     let mut live_deletion = false;
     for line in input.lines() {
         let fields: Vec<_> = line.split_whitespace().collect();
@@ -559,6 +656,28 @@ fn guard_transaction(transaction_state: &str) -> Result<bool> {
             if transaction_state != "prepared" || !deleting {
                 continue;
             }
+            // Packed-ref pruning removes only the loose copy. Real packed deletions
+            // also issue an unconditional (zero-old) packed transaction.
+            if !fields[0].bytes().all(|c| c == b'0')
+                && std::fs::read_to_string(common(&repo)?.join("packed-refs"))
+                    .unwrap_or_default()
+                    .lines()
+                    .any(|line| {
+                        line.split_once(' ')
+                            .is_some_and(|(oid, r)| oid == fields[0] && r == fields[2])
+                    })
+            {
+                continue;
+            }
+            if events.iter().any(|v| {
+                v[2] != fields[2]
+                    && v[2].starts_with("refs/heads/")
+                    && v[1] == fields[0]
+                    && v[0].bytes().all(|c| c == b'0')
+            }) {
+                continue;
+            }
+
             // Unconditional deletes can report an all-zero old OID (Git 2.55).
             let deleted_tip = if fields[0].bytes().all(|c| c == b'0') {
                 probes::git_output(&repo, &["rev-parse", "--verify", fields[2]]).ok()
@@ -605,9 +724,10 @@ fn guard_transaction(transaction_state: &str) -> Result<bool> {
                 ),
                 Err(error) => format!("commit could not be pinned: {error}"),
             };
-            let quote = |value: &str| format!("'{}'", value.replace('\'', "'\\''"));
-            let directory = e.command_dir.as_deref().unwrap_or(Path::new("."));
-            eprintln!("residual: branch {} is used by live probe {}; {}. Expire it with: cd {} && residual probe expire {} --reason REASON", e.branch, e.shortname, retention, quote(&directory.to_string_lossy()), quote(&e.shortname));
+            eprintln!(
+                "residual: branch {} was deleted or renamed; {} stays pinned for live probe {}",
+                e.branch, retention, e.shortname
+            );
             live_deletion = true;
         }
     }
@@ -633,26 +753,26 @@ pub fn install_hook(hooks: &Path) -> Result<()> {
         );
         std::fs::rename(&path, &before)?;
     }
-    let quote = |p: &Path| format!("'{}'", p.to_string_lossy().replace('\'', "'\\''"));
-    let shell = which::which("sh")?;
-    let index = common(&std::env::current_dir()?)?.join("residual-probes-index.json");
-    let body = format!(
-        r#"#!{}
-{}
-# Existing hooks retain their own exit semantics and see the same transaction input.
-if [ -x {} ]; then
+    let body = r#"#!/bin/sh
+# residual probe reference-transaction dispatcher
+common=$(git rev-parse --git-common-dir 2>/dev/null) || exit 0
+before="$0.before-residual"
+index_file="$common/residual-probes-index.json"
+if [ -x "$before" ]; then
   input_file=$(mktemp) || exit 0
   trap 'rm -f "$input_file"' EXIT HUP INT TERM
   cat > "$input_file" || exit 0
-  {} "$@" < "$input_file" || exit $?
+  "$before" "$@" < "$input_file" || exit $?
   input=$(cat "$input_file") || exit 0
 else
   case "$1" in prepared|committed) ;; *) exit 0 ;; esac
+  [ -s "$index_file" ] || exit 0
+  index=$(cat "$index_file" 2>/dev/null) || exit 0
+  case "$index" in *'"branch":'*) ;; *) exit 0 ;; esac
   input=$(cat) || exit 0
 fi
 case "$1" in prepared|committed) ;; *) exit 0 ;; esac
-# Read the small index once; ordinary Git operations never start residual.
-index=$(cat {} 2>/dev/null) || exit 0
+index=${index:-$(cat "$index_file" 2>/dev/null)}
 case "$index" in *'"branch":'*) ;; *) exit 0 ;; esac
 relevant=false
 while read -r old new ref; do
@@ -660,8 +780,8 @@ while read -r old new ref; do
   case "$new" in
     *[!0]*|"")
       [ "$1" = committed ] || continue
-      case "$index" in *"\"branch\":\"$ref\""*) relevant=true; break ;; esac ;;
-    *) [ "$1" = prepared ] && relevant=true && break ;;
+      case "$index" in *'"branch":""'*|*"\"branch\":\"$ref\""*) relevant=true; break ;; esac ;;
+    *) relevant=true; break ;;
   esac
 done <<EOF
 $input
@@ -669,16 +789,9 @@ EOF
 [ "$relevant" = true ] || exit 0
 printf '%s\n' "$input" | residual probe guard "$1"
 status=$?
-# Only the guard's explicit live-probe refusal may abort a prepared transaction.
 [ "$1" = prepared ] && [ "$status" = 3 ] && exit 1
 exit 0
-"#,
-        shell.display(),
-        MARKER,
-        quote(&before),
-        quote(&before),
-        quote(&index)
-    );
+"#;
     std::fs::write(&path, body)?;
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))?;
     Ok(())
