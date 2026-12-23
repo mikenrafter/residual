@@ -2456,3 +2456,48 @@ fn atomic_reference_rename_preserves_probe() {
     assert_eq!(rows(&dir)[0]["git_ref"], "refs/heads/atomic");
     assert!(!String::from_utf8_lossy(&out.stderr).contains("deleted or renamed"));
 }
+
+// why: a deleted experiment must never turn real work into a verification-exempt branch.
+// catches: same-parent main/feature updates and expired probes acquiring probe privileges.
+#[test]
+fn detached_probes_do_not_adopt_existing_or_protected_branches() {
+ let dir=git_fixture();add_pinned(&dir);ok(&dir,&["generate","hook"]);
+ let main=git(&dir,&["symbolic-ref","HEAD"]);git(&dir,&["branch","feature/real"]);
+ git(&dir,&["branch","-D","throwaway"]);
+ let tip=git(&dir,&["-c","user.name=F","-c","user.email=f@x","commit-tree","HEAD^{tree}","-p","HEAD","-m","real work"]);
+ git(&dir,&["update-ref",main.trim(),tip.trim()]);
+ assert!(!run(&dir,&["probe","branch-check"]).status.success());
+ assert_eq!(rows(&dir)[0]["git_ref"],"throwaway");
+ git(&dir,&["update-ref","refs/heads/feature/real",tip.trim()]);
+ git(&dir,&["checkout","-q","feature/real"]);
+ assert!(!run(&dir,&["probe","branch-check"]).status.success());
+}
+
+// why: reused branch names and explicit reassignment cannot silently discard retained work.
+// catches: name-based pin rewinds and protected/unrelated rename without acknowledgement.
+#[test]
+fn reused_branch_and_rename_preserve_retained_work() {
+ let dir=git_fixture();add_pinned(&dir);ok(&dir,&["generate","hook"]);
+ let tip=git(&dir,&["-c","user.name=F","-c","user.email=f@x","commit-tree","HEAD^{tree}","-p","HEAD","-m","probe work"]);
+ git(&dir,&["update-ref","refs/heads/throwaway",tip.trim()]);git(&dir,&["branch","-D","throwaway"]);
+ git(&dir,&["branch","throwaway","HEAD"]);
+ ok(&dir,&["update","probe","--shortname","branch-trial","--notes","reused"]);
+ assert_eq!(git(&dir,&["rev-parse","refs/residual/probes/branch-trial"]),tip);
+ let main=git(&dir,&["symbolic-ref","--short","HEAD"]);
+ assert!(!run(&dir,&["probe","rename","branch-trial",main.trim()]).status.success());
+ let force=ok(&dir,&["probe","rename","branch-trial",main.trim(),"--force"]);
+ assert!(force.contains("retained commit") && force.contains("may become unreachable"));
+ ok(&dir,&["probe","expire","branch-trial","--reason","done"]);
+ assert!(!run(&dir,&["probe","branch-check"]).status.success());
+}
+
+// why: generated hooks should block by default while explicit repository policy still wins.
+// catches: unset policy permits deletion or a forced block loses its prefixed explanation.
+#[test]
+fn generated_hook_defaults_to_block_with_explicit_opt_out() {
+ let dir=git_fixture();add_pinned(&dir);
+ let generated=run(&dir,&["generate","hook"]);assert!(generated.status.success());
+ let blocked=Command::new("git").env("PATH",cli_path()).args(["branch","-D","throwaway"]).current_dir(dir.path()).output().unwrap();
+ assert!(!blocked.status.success());assert!(String::from_utf8_lossy(&blocked.stderr).contains("residual: blocked"));
+ git(&dir,&["-c","residual.probes.blockDelete=false","branch","-D","throwaway"]);
+}
