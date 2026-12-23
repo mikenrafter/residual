@@ -1271,3 +1271,188 @@ fn sidecar_storage_and_config_host_age_policy() {
     let tree = git(&dir, &["show", "residual/metadata:residual/probes.csv"]);
     assert!(tree.contains("sidecar"));
 }
+
+// why: a module label is redundant when its changed paths already identify every touched component.
+// catches: warning on every unmatched module label, or hiding a module with one unmapped path.
+#[test]
+fn module_warnings_use_complete_path_coverage() {
+    let dir = fixture();
+    add(&dir, "coverage", "pilot");
+    ok(
+        &dir,
+        &[
+            "probe",
+            "map",
+            "--component",
+            "api",
+            "--glob",
+            "lib/alarm/**",
+        ],
+    );
+    ok(
+        &dir,
+        &[
+            "probe",
+            "map",
+            "--component",
+            "db",
+            "--glob",
+            "lib/band/mapped.rs",
+        ],
+    );
+    let report = dir.path().join("coverage.json");
+    fs::write(&report, r#"{"paths":["lib/alarm/a.rs","lib/alarm/b.rs","lib/band/mapped.rs","lib/band/unknown.rs"],"modules":["alarm","band","unlocated"]}"#).unwrap();
+    ok(
+        &dir,
+        &[
+            "probe",
+            "import",
+            report.to_str().unwrap(),
+            "--shortname",
+            "coverage",
+        ],
+    );
+    assert_eq!(
+        rows(&dir)[0]["unmapped_modules"],
+        serde_json::json!(["band", "unlocated"])
+    );
+    let warnings = ok(&dir, &["verify", "all"]);
+    assert!(
+        warnings.contains("unmapped touched module band")
+            && warnings.contains("unmapped touched module unlocated")
+    );
+    assert!(
+        !warnings.contains("unmapped touched module alarm"),
+        "{warnings}"
+    );
+}
+
+// why: successful mutations must identify the record/effect without needing a second list call.
+// catches: silently successful probe add, import, or mapping changes.
+#[test]
+fn probe_mutations_confirm_their_effect() {
+    let dir = fixture();
+    assert_eq!(
+        ok(
+            &dir,
+            &[
+                "probe",
+                "map",
+                "--component",
+                "api",
+                "--glob",
+                "lib/alarm/**"
+            ]
+        ),
+        "Mapped lib/alarm/** to api\n"
+    );
+    assert_eq!(
+        ok(
+            &dir,
+            &[
+                "add",
+                "probe",
+                "--shortname",
+                "confirmed",
+                "--stressor",
+                "shift",
+                "--system",
+                "pilot",
+                "--break-condition",
+                "fail"
+            ]
+        ),
+        "Added probe confirmed\n"
+    );
+    let report = dir.path().join("confirm.json");
+    fs::write(&report, r#"{"files_changed":2,"modules_touched":3}"#).unwrap();
+    assert_eq!(
+        ok(
+            &dir,
+            &[
+                "probe",
+                "import",
+                report.to_str().unwrap(),
+                "--shortname",
+                "confirmed"
+            ]
+        ),
+        "Imported cost into confirmed: 2 files, 3 modules\n"
+    );
+}
+
+fn hooked_commit(dir: &TempDir) -> std::process::Output {
+    let bin_dir = dir.path().join("bin");
+    fs::create_dir_all(&bin_dir).unwrap();
+    let executable = bin_dir.join("residual");
+    if !executable.exists() {
+        std::os::unix::fs::symlink(env!("CARGO_BIN_EXE_residual"), executable).unwrap();
+    }
+    let mut paths = vec![bin_dir];
+    paths.extend(std::env::split_paths(&std::env::var_os("PATH").unwrap()));
+    Command::new("git")
+        .args([
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "commit",
+            "--allow-empty",
+            "-m",
+            "unscoped experiment",
+        ])
+        .env("PATH", std::env::join_paths(paths).unwrap())
+        .current_dir(dir.path())
+        .output()
+        .unwrap()
+}
+
+// why: throwaway branches must accept experimental commits while ledger leakage remains blocked.
+// catches: forcing --no-verify for probes, ignoring prefix overrides, or bypassing metadata guards.
+#[test]
+fn probe_branches_skip_vocabulary_but_keep_metadata_guards() {
+    let dir = git_fixture();
+    add_pinned(&dir);
+    ok(
+        &dir,
+        &[
+            "update",
+            "stressor",
+            "--shortname",
+            "shift",
+            "--outcomes",
+            "operator loses data",
+        ],
+    );
+    assert!(!run(&dir, &["verify", "all"]).status.success());
+    let config = dir.path().join("residual/config.toml");
+    let original = fs::read_to_string(&config)
+        .unwrap()
+        .replace("commit_msg_enforce = false", "commit_msg_enforce = true");
+    fs::write(&config, &original).unwrap();
+    ok(&dir, &["generate", "hook"]);
+    assert!(!hooked_commit(&dir).status.success());
+    git(&dir, &["checkout", "-q", "throwaway"]);
+    let recorded = hooked_commit(&dir);
+    assert!(
+        recorded.status.success(),
+        "{}",
+        String::from_utf8_lossy(&recorded.stderr)
+    );
+    git(&dir, &["checkout", "-qb", "probe/default"]);
+    assert!(hooked_commit(&dir).status.success());
+    fs::write(
+        &config,
+        format!("{original}\n[probes]\nbranch_prefix = \"trial/\"\n"),
+    )
+    .unwrap();
+    git(&dir, &["checkout", "-qb", "trial/custom"]);
+    assert!(hooked_commit(&dir).status.success());
+    git(&dir, &["checkout", "-q", "probe/default"]);
+    assert!(!hooked_commit(&dir).status.success());
+    git(&dir, &["checkout", "-q", "throwaway"]);
+    git(&dir, &["add", "residual/probes.csv"]);
+    let metadata = hooked_commit(&dir);
+    assert!(!metadata.status.success());
+    assert!(String::from_utf8_lossy(&metadata.stderr).contains("metadata staged"));
+}
