@@ -588,7 +588,7 @@ pub fn sync(dir: &Path, p: &Probe) -> Result<()> {
             system_ref: p.git.system_ref.clone(),
             detached_refs: previous
                 .as_ref()
-                .filter(|e| !e.retired)
+                .filter(|e| !e.retired && p.git.branch.is_none())
                 .map(|e| e.detached_refs.clone())
                 .unwrap_or_default(),
             pending: false,
@@ -786,8 +786,6 @@ fn guard_transaction(transaction_state: &str) -> Result<bool> {
             {
                 continue;
             }
-            e.detached_refs = branches(&repo);
-            warnings_changed = true;
             if events.iter().any(|v| {
                 v[2] != fields[2]
                     && v[2].starts_with("refs/heads/")
@@ -950,7 +948,7 @@ pub fn is_probe_branch(cfg: &crate::config::Config) -> Result<bool> {
             .iter()
             .any(|e| live(e) && !protected_ref(&cfg.repo_root, e.system_ref.as_deref(), &branch)));
     }
-    if entries.iter().any(|e| e.detached_refs.contains(&branch)) {
+    if entries.iter().any(|e| e.branch.is_empty() && e.detached_refs.contains(&branch)) {
         return Ok(false);
     }
     let prefix = super::config::probe_branch_prefix(&cfg.config_path)?;
