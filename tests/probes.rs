@@ -817,6 +817,9 @@ fn git(dir: &TempDir, args: &[&str]) -> String {
 fn git_fixture() -> TempDir {
     let dir = fixture();
     git(&dir, &["init", "-q"]);
+    // Sidecar mutations create commits too; fixture identity must survive a sandbox.
+    git(&dir, &["config", "user.name", "Fixture"]);
+    git(&dir, &["config", "user.email", "fixture@example.invalid"]);
     fs::write(dir.path().join("app.rs"), "initial\n").unwrap();
     git(&dir, &["add", "app.rs"]);
     git(
